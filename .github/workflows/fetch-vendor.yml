@@ -1,0 +1,47 @@
+name: Fetch vendor cache
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/fetch-vendor.yml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Vendor all crates for the Linux target
+        run: |
+          mkdir -p vendor
+          cargo vendor --locked vendor > /tmp/vendor-config.toml 2>/tmp/vendor.log || {
+            echo "cargo vendor failed"; tail -n 50 /tmp/vendor.log; exit 1;
+          }
+          du -sh vendor
+          ls vendor | wc -l
+
+      - name: Pack vendor into split archives
+        run: |
+          echo "packing..."
+          tar -cJf /tmp/vendor.tar.xz vendor
+          ls -lh /tmp/vendor.tar.xz
+          split -b 40m -d -a 3 /tmp/vendor.tar.xz vendor/vendor.tar.xz.part.
+          rm -f vendor/vendor.tar.xz.part.*/  2>/dev/null || true
+          ls -lh vendor/vendor.tar.xz.part.* | head -20
+          rm -f /tmp/vendor-config.toml
+
+      - name: Upload vendor archive as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-cache
+          path: vendor/vendor.tar.xz.part.*
+          retention-days: 2
