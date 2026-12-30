@@ -22,12 +22,24 @@ jobs:
 
       - name: Vendor all crates for the Linux target
         run: |
-          mkdir -p vendor
-          cargo vendor --locked vendor > /tmp/vendor-config.toml 2>/tmp/vendor.log || {
-            echo "cargo vendor failed"; tail -n 50 /tmp/vendor.log; exit 1;
-          }
+          mkdir -p vendor ci-logs
+          set +e
+          cargo vendor --locked vendor > /tmp/vendor-config.toml 2>/tmp/vendor.log
+          rc=$?
+          cp /tmp/vendor.log ci-logs/vendor.log || true
+          if [ $rc -ne 0 ]; then
+            echo "cargo vendor failed rc=$rc"
+            tail -n 60 /tmp/vendor.log
+            git config user.name "ci-bot"
+            git config user.email "ci@example.com"
+            git add -f ci-logs/vendor.log
+            git commit -m "ci: vendor log" || true
+            git push origin HEAD:${GITHUB_REF_NAME} || true
+            exit 1
+          fi
           du -sh vendor
           ls vendor | wc -l
+          wc -l ci-logs/vendor.log || true
 
       - name: Pack vendor into split archives
         run: |
