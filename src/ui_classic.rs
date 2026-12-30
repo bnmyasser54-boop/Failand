@@ -3189,7 +3189,7 @@ fn draw_page_settings(
     x: f32,
     y: f32,
     w: f32,
-    _h: f32,
+    h: f32,
     op: f32,
 ) {
     let px = x + 2.0;
@@ -3221,13 +3221,13 @@ fn draw_page_settings(
         alpha_scale(ATOLL_TEXT_SECONDARY, op * 0.85),
         None,
     );
-    let m = &ctx.cached_metrics;
-    let sys_txt = format!(
-        "CPU {:.0}%  •  RAM {:.1}/{:.0}GB  •  Vol {}%",
-        m.cpu_usage, m.ram_used_gb, m.ram_total_gb, ctx.cur_volume_pct
-    );
-    let sw = fonts.measure_width(&sys_txt, 10.6, false);
-    fonts.draw_text_centered_y(pixmap, px + pw - sw - 2.0, py + 7.0, &sys_txt, 10.6, false, alpha_scale(ATOLL_TEXT_SECONDARY, op), None);
+    crate::settings_panel::draw_nav(pixmap, fonts, ctx, hitmap, px + 2.0, py + 7.0, pw - 4.0);
+    if ctx.settings_section != crate::runtime::SettingsSection::General {
+        crate::settings_panel::draw_panel(
+            pixmap, fonts, ctx, hitmap, px, py + 22.0, pw, (h - 24.0).max(80.0),
+        );
+        return;
+    }
 
     // 3-Option Theme Selector (CLASSIC | MATERIAL 3 | M3 GLASS)
     let theme_y = py + 20.0;

@@ -14,6 +14,7 @@ mod notifications;
 mod palette;
 mod prayer;
 mod runtime;
+mod settings_panel;
 mod state;
 mod sysinfo;
 mod ui_classic;
@@ -44,7 +45,7 @@ use prayer::{
 };
 use runtime::{
     spawn_background_monitor, wake_background_monitor, ActiveTab, InputField, MediaSource,
-    RuntimeContext,
+    RuntimeContext, SettingsSection,
     CANVAS_HEIGHT, CANVAS_WIDTH, COMPACT_H, EXPANDED_W, IDLE_EYES_COMPACT_W,
     IDLE_EYES_DELAY_SECS, MAXIMIZED_COMPACT_H, MAXIMIZED_COMPACT_W_EYES,
     MAXIMIZED_COMPACT_W_IDLE, MAXIMIZED_COMPACT_W_MEDIA, MIN_ISLAND_W, NOTIF_TOAST_H, VOL_OSD_H,
@@ -850,6 +851,16 @@ fn handle_extended_action(
     fy: f32,
 ) {
     match action {
+        UiAction::SettingSection(section) => {
+            ctx.settings_section = section;
+            ctx.focused_input = None;
+            ctx.shortcut_edit_index = None;
+            ctx.shortcut_draft.clear();
+        }
+        UiAction::SettingToggleSystemEvents => {
+            ctx.app_state.system_event_notifs = !ctx.app_state.system_event_notifs;
+            ctx.app_state.save();
+        }
         UiAction::PaletteOpen => open_palette(ctx, manager),
         UiAction::PaletteClose => close_palette(ctx, manager),
         UiAction::PaletteSubmit => activate_palette_selection(ctx, client, manager),

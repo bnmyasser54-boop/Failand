@@ -12,7 +12,7 @@ use crate::aeri_ws::AeriConnectionState;
 use crate::lyrics::lyric_provider_label;
 use crate::notifications::IslandNotification;
 use crate::runtime::{
-    ActiveTab, InputField, MediaSource, RuntimeContext, CANVAS_WIDTH, COMPACT_H,
+    ActiveTab, InputField, MediaSource, RuntimeContext, SettingsSection, CANVAS_WIDTH, COMPACT_H,
     MAXIMIZED_COMPACT_H, MIN_ISLAND_W,
 };
 use crate::state::{
@@ -125,6 +125,8 @@ pub enum UiAction {
     AeriQueueUp(usize),
     AeriQueueDown(usize),
     AeriQueuePlayNext(usize),
+    SettingSection(SettingsSection),
+    SettingToggleSystemEvents,
     SettingToggleClock24h,
     SettingToggleReducedMotion,
     SettingTogglePlayerModern,
@@ -7179,22 +7181,13 @@ fn draw_page_settings(
         alpha_scale(rgba_u8(m3.on_surface_variant, 200), op),
         None,
     );
-    let m = &ctx.cached_metrics;
-    let sys_txt = format!(
-        "CPU {:.0}%  •  RAM {:.1}/{:.0}GB  •  Vol {}%",
-        m.cpu_usage, m.ram_used_gb, m.ram_total_gb, ctx.cur_volume_pct
-    );
-    let sw = fonts.measure_width(&sys_txt, 10.6, false);
-    fonts.draw_text_centered_y(
-        pixmap,
-        px + pw - sw,
-        py + 7.0,
-        &sys_txt,
-        10.6,
-        false,
-        alpha_scale(rgba_u8(m3.on_surface_variant, 230), op),
-        None,
-    );
+    crate::settings_panel::draw_nav(pixmap, fonts, ctx, hitmap, px, py + 7.0, pw);
+    if ctx.settings_section != crate::runtime::SettingsSection::General {
+        crate::settings_panel::draw_panel(
+            pixmap, fonts, ctx, hitmap, px, py + 22.0, pw, (h - 24.0).max(80.0),
+        );
+        return;
+    }
 
     // 3-Option Theme Style Selector (Classic | Material 3 | M3 Glass)
     let theme_y = py + 19.0;

@@ -67,6 +67,15 @@ impl ActiveTab {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SettingsSection {
+    General,
+    Prayer,
+    Aeri,
+    Shortcuts,
+    Island,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum InputField {
     Todo,
     PrayerSearch,
@@ -180,6 +189,7 @@ pub struct RuntimeContext {
     pub is_hovered: bool,
     pub active_tab: ActiveTab,
     pub prev_tab_before_settings: ActiveTab,
+    pub settings_section: SettingsSection,
 
     pub cur_w: f64,
     pub cur_h: f64,
@@ -381,6 +391,7 @@ impl RuntimeContext {
             is_hovered: false,
             active_tab: ActiveTab::Media,
             prev_tab_before_settings: ActiveTab::Media,
+            settings_section: SettingsSection::General,
             cur_w: cw,
             cur_h: COMPACT_H,
             vel_w: 0.0,
