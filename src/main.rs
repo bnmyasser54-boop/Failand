@@ -269,6 +269,7 @@ fn apply_prayer_region(ctx: &mut RuntimeContext, reg: PrayerRegion, weather_mgr:
         &ctx.prayer_schedule.next_prayer_name,
         &ctx.prayer_schedule.next_prayer_time,
         en,
+        ctx.app_state.clock_24h,
     );
 }
 
@@ -362,11 +363,26 @@ fn request_palette_search(
 ) {
     let query = ctx.palette_draft.trim().to_string();
     if query.is_empty() {
-        manager.cancel();
+        ctx.palette_generation = manager.cancel();
+        ctx.palette_pending_query.clear();
+        ctx.palette_last_query_at = None;
         ctx.palette_results = palette::PaletteResults::default();
         ctx.palette_selected = 0;
         return;
     }
+
+    if ctx.palette_pending_query != query {
+        // Cancel the old generation immediately. The pending query is kept
+        // separately so a canceled snapshot cannot repopulate the old rows.
+        ctx.palette_generation = manager.cancel();
+        ctx.palette_pending_query = query.clone();
+        ctx.palette_results = palette::PaletteResults::default();
+        ctx.palette_results.loading = true;
+        ctx.palette_last_query_at = None;
+        ctx.palette_selected = 0;
+        ctx.palette_scroll = 0;
+    }
+
     if !immediate
         && ctx
             .palette_last_query_at
@@ -375,9 +391,13 @@ fn request_palette_search(
     {
         return;
     }
-    if ctx.palette_results.query == query && !immediate {
+    if ctx.palette_pending_query.is_empty()
+        && ctx.palette_results.query == query
+        && !immediate
+    {
         return;
     }
+
     if ctx.palette_results.query != query {
         let at = Utc::now()
             .with_timezone(&Cairo)
@@ -392,11 +412,18 @@ fn request_palette_search(
         ctx.app_state.save();
     }
     let offline = palette_offline_index(ctx);
+    let youtube_key = if ctx.app_state.youtube_search_enabled {
+        youtube_api_key_from_env()
+    } else {
+        None
+    };
     ctx.palette_generation = manager.request(
         query,
-        youtube_api_key_from_env(),
+        youtube_key,
         offline,
+        ctx.app_state.youtube_search_enabled,
     );
+    ctx.palette_pending_query.clear();
     ctx.palette_last_query_at = Some(Instant::now());
     ctx.palette_selected = 0;
     ctx.palette_scroll = 0;
@@ -567,6 +594,697 @@ fn sync_aeri_to_context(ctx: &mut RuntimeContext, client: &AeriClient) {
     }
 }
 
+
+
+fn refresh_shortcut_registration(
+    ctx: &mut RuntimeContext,
+    win: &OverlayWindow,
+    registration: &mut Option<HotkeyRegistration>,
+) {
+    // Drop the old registrations before asking Windows to register replacements;
+    // otherwise every replacement would conflict with its own previous binding.
+    registration.take();
+    let (new_registration, errors) =
+        HotkeyRegistration::new(win.hwnd(), &ctx.app_state.shortcuts);
+    *registration = Some(new_registration);
+    ctx.hotkey_errors = errors;
+}
+
+fn open_palette(ctx: &mut RuntimeContext, manager: &PaletteSearchManager) {
+    ctx.expanded = true;
+    ctx.set_active_tab(ActiveTab::Palette);
+    ctx.focused_input = Some(InputField::Palette);
+    ctx.palette_selected = 0;
+    ctx.palette_scroll = 0;
+    manager.cancel();
+    update_target_size(ctx);
+}
+
+fn close_palette(
+    ctx: &mut RuntimeContext,
+    manager: &PaletteSearchManager,
+) {
+    manager.cancel();
+    ctx.focused_input = None;
+    ctx.expanded = false;
+    update_target_size(ctx);
+}
+
+fn refresh_prayer_schedule(ctx: &mut RuntimeContext) {
+    let region = resolve_region_from_state(
+        &ctx.app_state.selected_city,
+        ctx.app_state.prayer_lat,
+        ctx.app_state.prayer_lon,
+        ctx.app_state.prayer_tz_offset,
+        ctx.app_state.prayer_tz_label.as_deref(),
+    );
+    ctx.prayer_schedule = calculate_prayer_schedule_for_region(&region);
+    let next_time = prayer::format_prayer_time(
+        &ctx.prayer_schedule.next_prayer_time,
+        ctx.app_state.clock_24h,
+    );
+    ctx.next_prayer_summary = format_compact_idle_summary(
+        ctx.app_state.prayer_enabled,
+        &ctx.prayer_schedule.next_prayer_name,
+        &ctx.prayer_schedule.next_prayer_time,
+        is_english(&ctx.app_state.language),
+        ctx.app_state.clock_24h,
+    );
+    ctx.clock_str = prayer::current_cairo_clock(ctx.app_state.clock_24h);
+}
+
+fn apply_reduced_motion(ctx: &mut RuntimeContext) {
+    if !ctx.app_state.reduced_motion {
+        return;
+    }
+    ctx.cur_w = ctx.target_w;
+    ctx.cur_h = ctx.target_h;
+    ctx.vel_w = 0.0;
+    ctx.vel_h = 0.0;
+    ctx.page_slide_x = 0.0;
+    ctx.page_slide_vel = 0.0;
+    ctx.page_slide_fade = 1.0;
+    ctx.tab_spring_pos = ctx.tab_spring_target;
+    ctx.tab_spring_vel = [0.0; 6];
+    ctx.media_sub_pos = ctx.media_sub_tab as f64;
+    ctx.media_sub_vel = 0.0;
+    ctx.lyric_anim_prog = 1.0;
+    ctx.media_lyric_anim_prog = 1.0;
+    ctx.media_lyric_roll = 0.0;
+    ctx.media_lyric_roll_vel = 0.0;
+    ctx.media_track_transition = 1.0;
+    ctx.hover_shadow = if ctx.app_state.hover_shadow_enabled && ctx.expanded {
+        1.0
+    } else {
+        0.0
+    };
+    let seed = ctx.target_seed_rgb();
+    ctx.cur_seed_rgb = seed;
+    ctx.play_morph = if ctx.cached_media.has_player && ctx.cached_media.playing {
+        1.0
+    } else {
+        0.0
+    };
+    ctx.seek_wave_amp = 0.0;
+}
+
+fn set_aeri_notice(ctx: &mut RuntimeContext, result: Result<(), String>, success: &str) {
+    ctx.aeri_notice = match result {
+        Ok(()) => success.to_string(),
+        Err(error) => error,
+    };
+}
+
+fn select_aeri_source(ctx: &mut RuntimeContext) {
+    ctx.media_source = MediaSource::Aeri;
+    if ctx.aeri_snapshot.is_none() {
+        let mut media = mpris::MediaStatus::default();
+        media.player_name = "Aeri".to_string();
+        ctx.cached_media = media;
+        ctx.interp_pos_sec = 0.0;
+    }
+    if let Some(snapshot) = ctx.aeri_snapshot.clone() {
+        let mut media = mpris::MediaStatus::default();
+        media.has_player = snapshot.id.is_some() || !snapshot.title.is_empty();
+        media.player_name = "Aeri".to_string();
+        media.track_id = snapshot.id.clone();
+        media.title = snapshot.title.clone();
+        media.artist = snapshot.artist.clone();
+        media.album = snapshot.album.clone().unwrap_or_default();
+        media.art_path = snapshot.cover_url.clone();
+        media.playing = snapshot.playing;
+        media.position_secs = snapshot.position;
+        media.position_f64 = snapshot.position as f64;
+        media.length_secs = snapshot.duration;
+        media.timeline_live = true;
+        ctx.cached_media = media;
+        ctx.interp_pos_sec = snapshot.position as f64;
+    }
+}
+
+fn aeri_capabilities(ctx: &RuntimeContext) -> aeri_ws::AeriCapabilities {
+    aeri_ws::AeriCapabilities::for_profile(&ctx.app_state.aeri_protocol_profile)
+}
+
+fn aeri_queue_item(ctx: &RuntimeContext, index: usize) -> Option<aeri_ws::AeriQueueItem> {
+    ctx.aeri_snapshot
+        .as_ref()?
+        .up_next
+        .iter()
+        .find(|item| item.index == index)
+        .cloned()
+}
+
+fn commit_shortcut_edit(
+    ctx: &mut RuntimeContext,
+    win: &OverlayWindow,
+    registration: &mut Option<HotkeyRegistration>,
+) {
+    let Some(index) = ctx.shortcut_edit_index else {
+        return;
+    };
+    if index >= ctx.app_state.shortcuts.len() {
+        ctx.shortcut_edit_index = None;
+        ctx.focused_input = None;
+        return;
+    }
+    match hotkeys::normalize_combo(&ctx.shortcut_draft) {
+        Ok(combo) => {
+            let mut candidate = ctx.app_state.shortcuts.clone();
+            candidate[index].combo = combo.clone();
+            let conflicts = hotkeys::find_conflicts(&candidate);
+            if !conflicts.is_empty() {
+                ctx.hotkey_errors = conflicts;
+                return;
+            }
+            ctx.app_state.shortcuts[index].combo = combo;
+            ctx.app_state.save();
+            ctx.shortcut_edit_index = None;
+            ctx.shortcut_draft.clear();
+            ctx.focused_input = None;
+            ctx.hotkey_errors.clear();
+            refresh_shortcut_registration(ctx, win, registration);
+        }
+        Err(error) => {
+            ctx.hotkey_errors = vec![error];
+        }
+    }
+}
+
+fn open_direct_search(ctx: &RuntimeContext, action: HotkeyAction) {
+    let query = ctx.palette_draft.trim();
+    let encoded = palette::percent_encode(query);
+    let url = match action {
+        HotkeyAction::Google => {
+            if query.is_empty() {
+                "https://www.google.com/".to_string()
+            } else {
+                format!("https://www.google.com/search?q={encoded}")
+            }
+        }
+        HotkeyAction::YouTube => {
+            if query.is_empty() {
+                "https://www.youtube.com/".to_string()
+            } else {
+                format!("https://www.youtube.com/results?search_query={encoded}")
+            }
+        }
+        HotkeyAction::GitHub => {
+            if query.is_empty() {
+                "https://github.com/search".to_string()
+            } else {
+                format!("https://github.com/search?q={encoded}&type=repositories")
+            }
+        }
+        _ => return,
+    };
+    open_browser_url(&url);
+}
+
+fn selected_media_hotkey(
+    ctx: &mut RuntimeContext,
+    client: &mut Option<AeriClient>,
+    action: HotkeyAction,
+) {
+    if ctx.media_source == MediaSource::Aeri {
+        ensure_aeri_client(client, ctx);
+        let result = match client.as_ref() {
+            Some(client) => match action {
+                HotkeyAction::PlayPause => client.toggle(),
+                HotkeyAction::Next => client.next(),
+                HotkeyAction::Previous => client.previous(),
+                _ => return,
+            },
+            None => Err("Aeri is disabled in Settings.".to_string()),
+        };
+        set_aeri_notice(ctx, result, "Aeri command sent; waiting for its snapshot.");
+        return;
+    }
+    let bus = ctx.cached_media.active_bus.clone();
+    let method = match action {
+        HotkeyAction::PlayPause => "PlayPause",
+        HotkeyAction::Next => "Next",
+        HotkeyAction::Previous => "Previous",
+        _ => return,
+    };
+    thread::spawn(move || {
+        let _ = send_mpris_command(bus.as_deref(), method);
+        wake_background_monitor();
+    });
+}
+
+/// Handles actions added by the palette/Aeri/settings drafts. Existing core
+/// actions stay in the main event loop; this function is called from its
+/// wildcard arm so every declared action has an explicit destination.
+fn handle_extended_action(
+    action: UiAction,
+    ctx: &mut RuntimeContext,
+    client: &mut Option<AeriClient>,
+    manager: &PaletteSearchManager,
+    hotkey_registration: &mut Option<HotkeyRegistration>,
+    win: &OverlayWindow,
+    pending_audio_file: &Arc<Mutex<Option<PathBuf>>>,
+    pending_download_index: &Arc<Mutex<Option<PathBuf>>>,
+    hitmap: &UiHitMap,
+    fx: f32,
+    fy: f32,
+) {
+    match action {
+        UiAction::PaletteOpen => open_palette(ctx, manager),
+        UiAction::PaletteClose => close_palette(ctx, manager),
+        UiAction::PaletteSubmit => activate_palette_selection(ctx, client, manager),
+        UiAction::PaletteOpenWeb(index) => activate_palette_web(ctx, index),
+        UiAction::PalettePlayMusic(index) => {
+            activate_palette_music(ctx, client, index, 0)
+        }
+        UiAction::PaletteNextMusic(index) => {
+            activate_palette_music(ctx, client, index, 1)
+        }
+        UiAction::PaletteQueueMusic(index) => {
+            activate_palette_music(ctx, client, index, 2)
+        }
+        UiAction::PaletteOpenOffline(index) => {
+            if let Some(song) = ctx.palette_results.offline.get(index) {
+                let path = song.path.clone();
+                win32_window::open_file_default(&path);
+                ctx.palette_notice =
+                    "Opened with the default player; Aeri offline playback is not claimed."
+                        .to_string();
+            }
+        }
+        UiAction::PaletteOpenSaved(index) => {
+            if let Some(link) = ctx.app_state.saved_links.get(index) {
+                open_browser_url(&link.url);
+            }
+        }
+        UiAction::PaletteOpenRecent(index) => {
+            if let Some(recent) = ctx.app_state.recent_searches.get(index) {
+                ctx.palette_draft = recent.query.clone();
+                request_palette_search(ctx, manager, true);
+            }
+        }
+        UiAction::PaletteClearHistory => {
+            ctx.app_state.recent_searches.clear();
+            ctx.app_state.save();
+            ctx.palette_selected = 0;
+        }
+        UiAction::PaletteClearFavorites => {
+            ctx.app_state.saved_links.clear();
+            ctx.app_state.save();
+            ctx.palette_selected = 0;
+        }
+        UiAction::AeriOpen => {
+            ctx.expanded = true;
+            ctx.set_active_tab(ActiveTab::Aeri);
+            update_target_size(ctx);
+        }
+        UiAction::AeriReconnect => {
+            ensure_aeri_client(client, ctx);
+            if let Some(client) = client.as_ref() {
+                client.reconnect();
+                ctx.aeri_notice = "Reconnect requested; Aeri will use exponential backoff.".to_string();
+            } else {
+                ctx.aeri_notice = "Enable Aeri in Settings before reconnecting.".to_string();
+            }
+        }
+        UiAction::AeriSourceToggle => {
+            if ctx.media_source == MediaSource::Aeri {
+                ctx.media_source = MediaSource::System;
+                ctx.cached_media = ctx.system_media.clone();
+                ctx.interp_pos_sec = ctx.cached_media.position_f64;
+                ctx.aeri_notice = "Using Windows SMTC for other players.".to_string();
+            } else {
+                select_aeri_source(ctx);
+                if ctx.aeri_snapshot.is_none() {
+                    ctx.aeri_notice = "Aeri selected; waiting for a real state snapshot.".to_string();
+                } else {
+                    ctx.aeri_notice = "Using the Aeri WebSocket snapshot.".to_string();
+                }
+            }
+        }
+        UiAction::AeriPlayPause | UiAction::AeriPrev | UiAction::AeriNext => {
+            select_aeri_source(ctx);
+            ensure_aeri_client(client, ctx);
+            let result = match client.as_ref() {
+                Some(client) => match action {
+                    UiAction::AeriPlayPause => client.toggle(),
+                    UiAction::AeriPrev => client.previous(),
+                    UiAction::AeriNext => client.next(),
+                    _ => unreachable!(),
+                },
+                None => Err("Aeri is disabled in Settings.".to_string()),
+            };
+            set_aeri_notice(ctx, result, "Aeri command sent; waiting for its snapshot.");
+        }
+        UiAction::AeriSeekBar => {
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.seek {
+                ctx.aeri_notice = capabilities.reason("seek").to_string();
+                return;
+            }
+            let Some(snapshot) = ctx.aeri_snapshot.clone() else {
+                ctx.aeri_notice = "Waiting for Aeri's duration snapshot.".to_string();
+                return;
+            };
+            let rect = hitmap.seek_bar;
+            if rect.w <= 0.0 || snapshot.duration == 0 {
+                ctx.aeri_notice = "Aeri did not report a seekable duration.".to_string();
+                return;
+            }
+            let fraction = ((fx - rect.x) / rect.w).clamp(0.0, 1.0);
+            let target = fraction * snapshot.duration as f64;
+            ensure_aeri_client(client, ctx);
+            let result = client
+                .as_ref()
+                .ok_or_else(|| "Aeri is disabled in Settings.".to_string())
+                .and_then(|client| client.seek(target));
+            ctx.interp_pos_sec = target;
+            set_aeri_notice(ctx, result, "Seek requested; waiting for Aeri's position snapshot.");
+        }
+        UiAction::AeriVolumeBar => {
+            let rect = hitmap.vol_bar;
+            if rect.w <= 0.0 {
+                return;
+            }
+            let volume = ((fx - rect.x) / rect.w).clamp(0.0, 1.0) as f32;
+            ensure_aeri_client(client, ctx);
+            let result = client
+                .as_ref()
+                .ok_or_else(|| "Aeri is disabled in Settings.".to_string())
+                .and_then(|client| client.set_volume(volume));
+            set_aeri_notice(ctx, result, "Aeri volume requested; waiting for its snapshot.");
+        }
+        UiAction::AeriQueueJump(index) => {
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.queue {
+                ctx.aeri_notice = capabilities.reason("queue").to_string();
+                return;
+            }
+            let Some(item) = aeri_queue_item(ctx, index) else {
+                ctx.aeri_notice = "This queue row is no longer in Aeri's snapshot.".to_string();
+                return;
+            };
+            ensure_aeri_client(client, ctx);
+            let result = client
+                .as_ref()
+                .ok_or_else(|| "Aeri is disabled in Settings.".to_string())
+                .and_then(|client| client.jump(item.index, &item.id));
+            set_aeri_notice(ctx, result, "Queue jump requested; waiting for Aeri's snapshot.");
+        }
+        UiAction::AeriQueueRemove(index) => {
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.queue {
+                ctx.aeri_notice = capabilities.reason("queue").to_string();
+                return;
+            }
+            let Some(item) = aeri_queue_item(ctx, index) else {
+                return;
+            };
+            ensure_aeri_client(client, ctx);
+            let result = client
+                .as_ref()
+                .ok_or_else(|| "Aeri is disabled in Settings.".to_string())
+                .and_then(|client| client.remove(item.index, &item.id));
+            set_aeri_notice(ctx, result, "Queue removal requested; waiting for Aeri's snapshot.");
+        }
+        UiAction::AeriQueueUp(position) | UiAction::AeriQueueDown(position) => {
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.queue {
+                ctx.aeri_notice = capabilities.reason("queue").to_string();
+                return;
+            }
+            let Some(snapshot) = ctx.aeri_snapshot.clone() else {
+                return;
+            };
+            let Some(item) = snapshot.up_next.get(position).cloned() else {
+                return;
+            };
+            let current = snapshot
+                .up_next
+                .iter()
+                .position(|candidate| candidate.index == item.index)
+                .unwrap_or(position);
+            let destination = if action == UiAction::AeriQueueUp(position) {
+                current.checked_sub(1).map(|index| snapshot.up_next[index].index)
+            } else {
+                snapshot.up_next.get(current + 1).map(|next| next.index)
+            };
+            let Some(destination) = destination else {
+                ctx.aeri_notice = "This queue row is already at the requested edge.".to_string();
+                return;
+            };
+            ensure_aeri_client(client, ctx);
+            let result = client
+                .as_ref()
+                .ok_or_else(|| "Aeri is disabled in Settings.".to_string())
+                .and_then(|client| {
+                    client.move_queue_item(item.index, destination, &item.id)
+                });
+            set_aeri_notice(ctx, result, "Queue reorder requested; waiting for Aeri's snapshot.");
+        }
+        UiAction::AeriQueuePlayNext(index) => {
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.play_next {
+                ctx.aeri_notice = capabilities.reason("play_next").to_string();
+                return;
+            }
+            let Some(snapshot) = ctx.aeri_snapshot.clone() else {
+                return;
+            };
+            let Some(item) = aeri_queue_item(ctx, index) else {
+                return;
+            };
+            let Some(first) = snapshot.up_next.first() else {
+                return;
+            };
+            if first.index == item.index {
+                ctx.aeri_notice = "This song is already next in Aeri's queue.".to_string();
+                return;
+            }
+            ensure_aeri_client(client, ctx);
+            let result = client
+                .as_ref()
+                .ok_or_else(|| "Aeri is disabled in Settings.".to_string())
+                .and_then(|client| {
+                    client.move_queue_item(item.index, first.index, &item.id)
+                });
+            set_aeri_notice(ctx, result, "Play-next requested; waiting for Aeri's snapshot.");
+        }
+        UiAction::SettingToggleClock24h => {
+            ctx.app_state.clock_24h = !ctx.app_state.clock_24h;
+            ctx.app_state.save();
+            refresh_prayer_schedule(ctx);
+        }
+        UiAction::SettingToggleReducedMotion => {
+            ctx.app_state.reduced_motion = !ctx.app_state.reduced_motion;
+            ctx.app_state.save();
+            apply_reduced_motion(ctx);
+        }
+        UiAction::SettingTogglePlayerModern => {
+            ctx.app_state.player_modern = !ctx.app_state.player_modern;
+            ctx.app_state.save();
+        }
+        UiAction::SettingTogglePlayerBlur => {
+            ctx.app_state.player_blur_background = !ctx.app_state.player_blur_background;
+            ctx.app_state.save();
+        }
+        UiAction::SettingToggleCoverAccent => {
+            ctx.app_state.player_cover_accent = !ctx.app_state.player_cover_accent;
+            ctx.app_state.save();
+        }
+        UiAction::SettingToggleAeri => {
+            ctx.app_state.aeri_enabled = !ctx.app_state.aeri_enabled;
+            if ctx.app_state.aeri_enabled {
+                *client = Some(AeriClient::new(ctx.app_state.aeri_url.clone()));
+                ctx.aeri_notice = "Aeri enabled; connecting to the loopback Stream Deck socket.".to_string();
+            } else {
+                *client = None;
+                ctx.aeri_connection = AeriConnectionState::Disconnected;
+                ctx.aeri_snapshot = None;
+                if ctx.media_source == MediaSource::Aeri {
+                    ctx.media_source = MediaSource::System;
+                    ctx.cached_media = ctx.system_media.clone();
+                }
+                ctx.aeri_notice = "Aeri disabled; Windows SMTC remains available.".to_string();
+            }
+            ctx.app_state.save();
+        }
+        UiAction::SettingCycleAeriProfile => {
+            let profiles = ["aeri-unverified", "aeri-0.5.2"];
+            let current = profiles
+                .iter()
+                .position(|profile| *profile == ctx.app_state.aeri_protocol_profile)
+                .unwrap_or(0);
+            ctx.app_state.aeri_protocol_profile = profiles[(current + 1) % profiles.len()].to_string();
+            ctx.app_state.save();
+            ctx.aeri_notice = if ctx.app_state.aeri_protocol_profile == "aeri-0.5.2" {
+                "Advanced commands enabled only for the verified Aeri 0.5.2 source profile."
+                    .to_string()
+            } else {
+                "Unknown Aeri version: advanced commands are disabled safely.".to_string()
+            };
+        }
+        UiAction::SettingToggleYoutube => {
+            ctx.app_state.youtube_search_enabled = !ctx.app_state.youtube_search_enabled;
+            ctx.app_state.save();
+            if ctx.active_tab == ActiveTab::Palette {
+                request_palette_search(ctx, manager, true);
+            }
+        }
+        UiAction::SettingTogglePrayerAlerts => {
+            ctx.app_state.prayer_alerts_enabled = !ctx.app_state.prayer_alerts_enabled;
+            ctx.app_state.save();
+            ctx.sound_status = if ctx.app_state.prayer_alerts_enabled
+                && (!ctx.app_state.notif_enabled || !ctx.app_state.system_event_notifs)
+            {
+                "Prayer alerts are on, but notifications or system event alerts are disabled."
+                    .to_string()
+            } else {
+                String::new()
+            };
+        }
+        UiAction::SettingPrayerAlertLead(index, delta) => {
+            if let Some(setting) = ctx.app_state.prayer_alert_settings.get_mut(index) {
+                setting.lead_minutes = (setting.lead_minutes as i32 + delta).clamp(0, 120) as u32;
+                let name = setting.name.clone();
+                ctx.fired_prayer_alerts.retain(|key| {
+                    !key.contains(&format!(":{name}:"))
+                });
+                ctx.app_state.save();
+            }
+        }
+        UiAction::SettingPrayerAlertToggle(index) => {
+            if let Some(setting) = ctx.app_state.prayer_alert_settings.get_mut(index) {
+                setting.enabled = !setting.enabled;
+                let name = setting.name.clone();
+                ctx.fired_prayer_alerts.retain(|key| {
+                    !key.contains(&format!(":{name}:"))
+                });
+                ctx.app_state.save();
+            }
+        }
+        UiAction::SettingAlertSoundMode => {
+            ctx.app_state.alert_sound_mode = match ctx.app_state.alert_sound_mode.as_str() {
+                "default" => "file".to_string(),
+                "file" => "silent".to_string(),
+                _ => "default".to_string(),
+            };
+            ctx.app_state.save();
+        }
+        UiAction::SettingPickAlertSound => {
+            let slot = Arc::clone(pending_audio_file);
+            let en = is_english(&ctx.app_state.language);
+            thread::spawn(move || {
+                let picked = win32_window::pick_audio_file_dialog(en);
+                if let Ok(mut guard) = slot.lock() {
+                    *guard = picked;
+                }
+            });
+        }
+        UiAction::SettingPreviewAlertSound => {
+            let path = PathBuf::from(&ctx.app_state.alert_sound_path);
+            match alert_sound::play_file(
+                &path,
+                ctx.app_state.alert_sound_volume,
+                true,
+            ) {
+                Ok(()) => ctx.sound_status = "Preview started locally.".to_string(),
+                Err(error) => ctx.sound_status = error,
+            }
+        }
+        UiAction::SettingAlertVolume(delta) => {
+            ctx.app_state.alert_sound_volume =
+                (ctx.app_state.alert_sound_volume as i32 + delta).clamp(0, 100) as u32;
+            ctx.app_state.save();
+        }
+        UiAction::SettingAlertDefault => {
+            ctx.app_state.alert_sound_mode = "default".to_string();
+            ctx.app_state.save();
+        }
+        UiAction::SettingAlertSilent => {
+            ctx.app_state.alert_sound_mode = "silent".to_string();
+            ctx.app_state.save();
+        }
+        UiAction::SettingToggleShortcut(index) => {
+            if let Some(binding) = ctx.app_state.shortcuts.get_mut(index) {
+                binding.enabled = !binding.enabled;
+                ctx.app_state.save();
+                refresh_shortcut_registration(ctx, win, hotkey_registration);
+            }
+        }
+        UiAction::SettingCycleShortcut(index) => {
+            if let Some(binding) = ctx.app_state.shortcuts.get(index) {
+                ctx.shortcut_edit_index = Some(index);
+                ctx.shortcut_draft = binding.combo.clone();
+                ctx.focused_input = Some(InputField::Shortcut);
+                ctx.hotkey_errors.clear();
+            }
+        }
+        UiAction::SettingResetShortcuts => {
+            ctx.app_state.shortcuts = hotkeys::default_shortcuts();
+            ctx.shortcut_edit_index = None;
+            ctx.shortcut_draft.clear();
+            ctx.focused_input = None;
+            ctx.app_state.save();
+            refresh_shortcut_registration(ctx, win, hotkey_registration);
+        }
+        UiAction::SettingMoveIslandElement(index, delta) => {
+            let len = ctx.app_state.island_elements.len();
+            if index < len && len > 1 {
+                let destination = (index as i32 + delta).clamp(0, len as i32 - 1) as usize;
+                if destination != index {
+                    let element = ctx.app_state.island_elements.remove(index);
+                    ctx.app_state.island_elements.insert(destination, element);
+                    ctx.app_state.save();
+                }
+            }
+        }
+        UiAction::SettingToggleIslandElement(index) => {
+            if let Some(element) = ctx.app_state.island_elements.get_mut(index) {
+                element.enabled = !element.enabled;
+                ctx.app_state.save();
+            }
+        }
+        UiAction::SettingPickAeriDownloads => {
+            let slot = Arc::clone(pending_download_index);
+            let en = is_english(&ctx.app_state.language);
+            thread::spawn(move || {
+                let picked = win32_window::pick_files_dialog(en)
+                    .into_iter()
+                    .next();
+                if let Ok(mut guard) = slot.lock() {
+                    *guard = picked;
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+fn handle_global_hotkey(
+    id: u32,
+    ctx: &mut RuntimeContext,
+    client: &mut Option<AeriClient>,
+    manager: &PaletteSearchManager,
+) {
+    let Some(action) = HotkeyAction::from_id(id) else {
+        return;
+    };
+    match action {
+        HotkeyAction::Palette => open_palette(ctx, manager),
+        HotkeyAction::Google | HotkeyAction::YouTube | HotkeyAction::GitHub => {
+            open_direct_search(ctx, action)
+        }
+        HotkeyAction::PlayPause | HotkeyAction::Next | HotkeyAction::Previous => {
+            selected_media_hotkey(ctx, client, action)
+        }
+        HotkeyAction::Aeri => {
+            ctx.expanded = true;
+            ctx.set_active_tab(ActiveTab::Aeri);
+            update_target_size(ctx);
+        }
+    }
+}
 
 fn process_prayer_alerts(ctx: &mut RuntimeContext, notif_hub: &NotificationHub) {
     let now_cairo = Utc::now().with_timezone(&Cairo);
@@ -756,6 +1474,8 @@ fn main() {
     );
 
     let pending_picked_files: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(Vec::new()));
+    let pending_audio_file: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let pending_download_index: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
     let pending_prayer_result: Arc<Mutex<Option<(String, Vec<PrayerRegion>)>>> =
         Arc::new(Mutex::new(None));
 
@@ -851,6 +1571,26 @@ fn main() {
                 needs_redraw = true;
             }
         }
+        if let Ok(mut picked) = pending_audio_file.try_lock() {
+            if let Some(path) = picked.take() {
+                match alert_sound::validate_audio_file(&path) {
+                    Ok(_) => {
+                        ctx.app_state.alert_sound_path = path.to_string_lossy().to_string();
+                        ctx.app_state.alert_sound_mode = "file".to_string();
+                        ctx.app_state.save();
+                        ctx.sound_status = "Local alert sound selected; it stays on this computer.".to_string();
+                    }
+                    Err(error) => ctx.sound_status = error,
+                }
+            }
+        }
+        if let Ok(mut picked) = pending_download_index.try_lock() {
+            if let Some(path) = picked.take() {
+                ctx.app_state.aeri_downloads_index = path.to_string_lossy().to_string();
+                ctx.app_state.save();
+                ctx.palette_notice = "Aeri downloads index selected read-only; no files were modified.".to_string();
+            }
+        }
         if let Ok(mut pr) = pending_prayer_result.try_lock() {
             if let Some((q, list)) = pr.take() {
                 let en = is_english(&ctx.app_state.language);
@@ -888,7 +1628,11 @@ fn main() {
             request_palette_search(&mut ctx, &search_manager, false);
         }
         let palette_snapshot = search_manager.snapshot();
-        if palette_snapshot.seq != ctx.palette_results.seq {
+        let palette_query_matches = palette_snapshot.query == ctx.palette_draft.trim();
+        if palette_snapshot.seq != ctx.palette_results.seq
+            && palette_snapshot.generation == ctx.palette_generation
+            && palette_query_matches
+        {
             ctx.palette_results = palette_snapshot;
             ctx.palette_notice.clear();
             needs_redraw = true;
@@ -1556,6 +2300,7 @@ fn main() {
                                             &ctx.prayer_schedule.next_prayer_name,
                                             &ctx.prayer_schedule.next_prayer_time,
                                             en,
+                                            ctx.app_state.clock_24h,
                                         );
                                         ctx.app_state.save();
                                     }
@@ -1576,6 +2321,7 @@ fn main() {
                                             &ctx.prayer_schedule.next_prayer_name,
                                             &ctx.prayer_schedule.next_prayer_time,
                                             en,
+                                            ctx.app_state.clock_24h,
                                         );
                                         ctx.app_state.save();
                                     }
@@ -1611,7 +2357,19 @@ fn main() {
                                         ctx.app_state.save();
                                     }
                                     _ => {
-                                        // Extended actions are dispatched below.
+                                        handle_extended_action(
+                                            act,
+                                            &mut ctx,
+                                            &mut aeri_client,
+                                            &search_manager,
+                                            &mut hotkey_registration,
+                                            &win,
+                                            &pending_audio_file,
+                                            &pending_download_index,
+                                            &hitmap,
+                                            fx,
+                                            fy,
+                                        );
                                     }
                                 }
                                 needs_redraw = true;
@@ -1767,6 +2525,24 @@ fn main() {
                                 needs_redraw = true;
                             }
                         }
+                        Some(InputField::Palette) => {
+                            if ctx.palette_draft.len() < 200 {
+                                ctx.palette_draft.push(ch);
+                                ctx.palette_last_query_at = None;
+                                // Invalidate the old generation as soon as the
+                                // query changes, not only when the new request starts.
+                                search_manager.cancel();
+                                ctx.cursor_blink = 0.0;
+                                needs_redraw = true;
+                            }
+                        }
+                        Some(InputField::Shortcut) => {
+                            if ctx.shortcut_draft.len() < 80 {
+                                ctx.shortcut_draft.push(ch);
+                                ctx.cursor_blink = 0.0;
+                                needs_redraw = true;
+                            }
+                        }
                         None => {}
                     }
                 }
@@ -1779,6 +2555,16 @@ fn main() {
                         }
                         Some(InputField::PrayerSearch) => {
                             ctx.prayer_search_draft.pop();
+                            needs_redraw = true;
+                        }
+                        Some(InputField::Palette) => {
+                            ctx.palette_draft.pop();
+                            ctx.palette_last_query_at = None;
+                            search_manager.cancel();
+                            needs_redraw = true;
+                        }
+                        Some(InputField::Shortcut) => {
+                            ctx.shortcut_draft.pop();
                             needs_redraw = true;
                         }
                         None => {}
@@ -1795,30 +2581,83 @@ fn main() {
                             submit_prayer_search(&mut ctx, &pending_prayer_result, &weather_mgr);
                             needs_redraw = true;
                         }
+                        Some(InputField::Palette) => {
+                            activate_palette_selection(&mut ctx, &mut aeri_client, &search_manager);
+                            needs_redraw = true;
+                        }
+                        Some(InputField::Shortcut) => {
+                            commit_shortcut_edit(
+                                &mut ctx,
+                                &win,
+                                &mut hotkey_registration,
+                            );
+                            needs_redraw = true;
+                        }
                         None => {}
                     }
                 }
                 WindowEvent::KeyEscape => {
                     urgent_redraw = true;
-                    if ctx.focused_input.is_some() {
-                        ctx.focused_input = None;
-                        if !ctx.is_hovered
-                            && ctx.expanded
-                            && !ctx.app_state.pinned
-                            && ctx.app_state.auto_collapse
-                        {
-                            leave_collapse_at = Some(now);
+                    match ctx.focused_input {
+                        Some(InputField::Palette) => close_palette(&mut ctx, &search_manager),
+                        Some(InputField::Shortcut) => {
+                            ctx.shortcut_edit_index = None;
+                            ctx.shortcut_draft.clear();
+                            ctx.focused_input = None;
+                            ctx.hotkey_errors.clear();
                         }
-                        needs_redraw = true;
-                    } else if ctx.expanded {
-                        ctx.expanded = false;
-                        update_target_size(&mut ctx);
+                        Some(_) => {
+                            ctx.focused_input = None;
+                            if !ctx.is_hovered
+                                && ctx.expanded
+                                && !ctx.app_state.pinned
+                                && ctx.app_state.auto_collapse
+                            {
+                                leave_collapse_at = Some(now);
+                            }
+                        }
+                        None if ctx.active_tab == ActiveTab::Palette => {
+                            close_palette(&mut ctx, &search_manager);
+                        }
+                        None if ctx.expanded => {
+                            ctx.expanded = false;
+                            update_target_size(&mut ctx);
+                        }
+                        None => {}
+                    }
+                    needs_redraw = true;
+                }
+                WindowEvent::KeyUp | WindowEvent::KeyDown => {
+                    if ctx.active_tab == ActiveTab::Palette {
+                        let delta = if matches!(ev, WindowEvent::KeyUp) { -1 } else { 1 };
+                        move_palette_selection(&mut ctx, delta);
                         needs_redraw = true;
                     }
                 }
-                _ => {
-                    // Arrow, tab, and global-hotkey events are handled by the
-                    // palette/hotkey integration.
+                WindowEvent::KeyLeft | WindowEvent::KeyRight => {
+                    if ctx.active_tab == ActiveTab::Palette {
+                        let delta = if matches!(ev, WindowEvent::KeyLeft) { -1 } else { 1 };
+                        move_palette_selection(&mut ctx, delta);
+                        needs_redraw = true;
+                    }
+                }
+                WindowEvent::KeyTab => {
+                    if ctx.active_tab == ActiveTab::Palette {
+                        move_palette_selection(&mut ctx, 1);
+                        needs_redraw = true;
+                    }
+                }
+                WindowEvent::Hotkey(id) => {
+                    handle_global_hotkey(
+                        id,
+                        &mut ctx,
+                        &mut aeri_client,
+                        &search_manager,
+                    );
+                    if id == HotkeyAction::Palette.id() || id == HotkeyAction::Aeri.id() {
+                        win.grab_keyboard_focus();
+                    }
+                    needs_redraw = true;
                 }
             }
         }
@@ -1895,15 +2734,12 @@ fn main() {
                 );
                 ctx.prayer_schedule = calculate_prayer_schedule_for_region(&region);
             }
-            let next_prayer_time = prayer::format_prayer_time(
-                &ctx.prayer_schedule.next_prayer_time,
-                ctx.app_state.clock_24h,
-            );
             let new_prayer_sum = format_compact_idle_summary(
                 ctx.app_state.prayer_enabled,
                 &ctx.prayer_schedule.next_prayer_name,
-                &next_prayer_time,
+                &ctx.prayer_schedule.next_prayer_time,
                 en,
+                ctx.app_state.clock_24h,
             );
             if new_prayer_sum != ctx.next_prayer_summary {
                 ctx.next_prayer_summary = new_prayer_sum;
@@ -2041,6 +2877,14 @@ fn main() {
             if guard.media_seq != ctx.last_seen_seq {
                 ctx.last_seen_seq = guard.media_seq;
                 let mut new_m = guard.media.clone();
+                // Keep SMTC available as an explicit alternative source without
+                // allowing its poll to overwrite the selected Aeri snapshot.
+                ctx.system_media = new_m.clone();
+                let aeri_art_before = if ctx.media_source == MediaSource::Aeri {
+                    ctx.album_art.clone()
+                } else {
+                    None
+                };
                 let track_changed = ctx.cached_media.title != new_m.title
                     || ctx.cached_media.artist != new_m.artist;
                 if recently_toggled && !track_changed && new_m.has_player {
@@ -2113,6 +2957,25 @@ fn main() {
                     update_target_size(&mut ctx);
                 }
                 ctx.cached_metrics = guard.metrics.clone();
+                if ctx.media_source == MediaSource::System {
+                    ctx.album_art = art_mgr.resolve(
+                        ctx.cached_media.has_player,
+                        &ctx.cached_media.title,
+                        &ctx.cached_media.artist,
+                        ctx.cached_media.art_path.as_deref(),
+                        ctx.cached_media.art_image.as_ref(),
+                    );
+                }
+                if ctx.media_source == MediaSource::Aeri {
+                    select_aeri_source(&mut ctx);
+                    ctx.album_art = aeri_art_before;
+                }
+            }
+        }
+        let art_seq = art_mgr.seq();
+        if art_seq != ctx.last_art_seq {
+            ctx.last_art_seq = art_seq;
+            if ctx.media_source == MediaSource::System {
                 ctx.album_art = art_mgr.resolve(
                     ctx.cached_media.has_player,
                     &ctx.cached_media.title,
@@ -2121,17 +2984,6 @@ fn main() {
                     ctx.cached_media.art_image.as_ref(),
                 );
             }
-        }
-        let art_seq = art_mgr.seq();
-        if art_seq != ctx.last_art_seq {
-            ctx.last_art_seq = art_seq;
-            ctx.album_art = art_mgr.resolve(
-                ctx.cached_media.has_player,
-                &ctx.cached_media.title,
-                &ctx.cached_media.artist,
-                ctx.cached_media.art_path.as_deref(),
-                ctx.cached_media.art_image.as_ref(),
-            );
             if ctx.app_state.dynamic_color || (ctx.expanded && ctx.active_tab == ActiveTab::Media) {
                 needs_redraw = true;
             }

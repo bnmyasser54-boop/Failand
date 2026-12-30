@@ -3855,7 +3855,11 @@ fn draw_live_notification_toast(
         ""
     };
     let app_disp = display_notif_app_name(&notif.app_name, en);
-    let tag = format!("{}{} • {}", prefix, app_disp.to_uppercase(), notif.timestamp_str);
+    let timestamp = crate::prayer::format_prayer_time(
+        &notif.timestamp_str,
+        ctx.app_state.clock_24h,
+    );
+    let tag = format!("{}{} • {}", prefix, app_disp.to_uppercase(), timestamp);
     let tag_col = (
         ((nr * 0.30 + 0.70).min(1.0) * 255.0) as u8,
         ((ng * 0.30 + 0.70).min(1.0) * 255.0) as u8,
@@ -6994,10 +6998,14 @@ fn draw_page_prayer(
         None,
     );
     let next_p_disp = prayer_display_name(&ps.next_prayer_name, en);
+    let next_time = crate::prayer::format_prayer_time(
+        &ps.next_prayer_time,
+        ctx.app_state.clock_24h,
+    );
     let next_str = if en {
-        format!("{} at {} ({})", next_p_disp, ps.next_prayer_time, ps.countdown_str)
+        format!("{} at {} ({})", next_p_disp, next_time, ps.countdown_str)
     } else {
-        format!("{} pukul {} ({})", next_p_disp, ps.next_prayer_time, ps.countdown_str)
+        format!("{} pukul {} ({})", next_p_disp, next_time, ps.countdown_str)
     };
     fonts.draw_text_centered_y(
         pixmap,
@@ -7108,13 +7116,14 @@ fn draw_page_prayer(
             Some(card_w - 6.0),
         );
 
-        let t_w = fonts.measure_width(time_str, 13.8, true);
+        let time_str = crate::prayer::format_prayer_time(time_str, ctx.app_state.clock_24h);
+        let t_w = fonts.measure_width(&time_str, 13.8, true);
         let tcol = if is_next { m3.on_primary_container } else { m3.on_surface };
         fonts.draw_text_centered_y(
             pixmap,
             cx + ((card_w - t_w) * 0.5).max(3.0),
             card_y + card_h * 0.72,
-            time_str,
+            &time_str,
             13.8,
             true,
             alpha_scale(rgba_u8(tcol, 255), op),

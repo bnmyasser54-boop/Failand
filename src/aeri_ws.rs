@@ -346,6 +346,38 @@ impl AeriClient {
     pub fn add_to_queue(&self, id: &str) -> Result<(), String> {
         self.send_raw(command_enqueue(id, false)?)
     }
+
+    pub fn toggle(&self) -> Result<(), String> {
+        self.send_raw(command_toggle())
+    }
+
+    pub fn next(&self) -> Result<(), String> {
+        self.send_raw(command_next())
+    }
+
+    pub fn previous(&self) -> Result<(), String> {
+        self.send_raw(command_prev())
+    }
+
+    pub fn seek(&self, seconds: f64) -> Result<(), String> {
+        self.send_raw(command_seek(seconds)?)
+    }
+
+    pub fn set_volume(&self, volume: f32) -> Result<(), String> {
+        self.send_raw(command_set_volume(volume)?)
+    }
+
+    pub fn jump(&self, index: usize, id: &str) -> Result<(), String> {
+        self.send_raw(command_jump(index, Some(id)))
+    }
+
+    pub fn remove(&self, index: usize, id: &str) -> Result<(), String> {
+        self.send_raw(command_remove(index, Some(id)))
+    }
+
+    pub fn move_queue_item(&self, from: usize, to: usize, id: &str) -> Result<(), String> {
+        self.send_raw(command_move(from, to, Some(id)))
+    }
 }
 
 impl Drop for AeriClient {

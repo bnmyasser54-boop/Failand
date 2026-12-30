@@ -1,4 +1,4 @@
-use chrono::{Local, Timelike};
+use chrono::{Timelike, Utc};
 use serde::Deserialize;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -117,7 +117,7 @@ pub struct WeatherSnapshot {
 
 impl WeatherSnapshot {
     pub fn initial(city: String) -> Self {
-        let hour = Local::now().hour();
+        let hour = Utc::now().with_timezone(&chrono_tz::Africa::Cairo).hour();
         let is_day = (6..18).contains(&hour);
         Self {
             city,
@@ -398,7 +398,7 @@ fn fetch_open_meteo(city: &str, lat: f64, lon: f64) -> Option<WeatherSnapshot> {
         return None;
     }
 
-    let now = Local::now();
+    let now = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
     let now_hour_prefix = now.format("%Y-%m-%dT%H").to_string();
     let updated_hm = now.format("%H:%M").to_string();
     parse_open_meteo_json(city, &out.stdout, &now_hour_prefix, &updated_hm)

@@ -71,6 +71,8 @@ pub enum InputField {
     Todo,
     PrayerSearch,
     Palette,
+    /// Inline editor for a persistent Windows shortcut binding.
+    Shortcut,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -327,8 +329,14 @@ pub struct RuntimeContext {
     pub palette_selected: usize,
     pub palette_scroll: usize,
     pub palette_last_query_at: Option<Instant>,
+    pub palette_pending_query: String,
     pub palette_generation: u64,
     pub palette_notice: String,
+    /// Non-fatal result of the last Aeri command. Keep this separate from the
+    /// connection error so a successful reconnect clears only the right state.
+    pub aeri_notice: String,
+    pub shortcut_edit_index: Option<usize>,
+    pub shortcut_draft: String,
     pub palette_art_seq: u64,
     pub palette_covers: HashMap<String, Arc<AlbumArt>>,
     pub sound_status: String,
@@ -363,6 +371,7 @@ impl RuntimeContext {
             &prayer_schedule.next_prayer_name,
             &prayer_schedule.next_prayer_time,
             en,
+            app_state.clock_24h,
         );
         let notif_history = app_state.notifications.clone();
         let initial_weather = WeatherSnapshot::initial(prayer_schedule.city.clone());
@@ -492,8 +501,12 @@ impl RuntimeContext {
             palette_selected: 0,
             palette_scroll: 0,
             palette_last_query_at: None,
+            palette_pending_query: String::new(),
             palette_generation: 0,
             palette_notice: String::new(),
+            aeri_notice: String::new(),
+            shortcut_edit_index: None,
+            shortcut_draft: String::new(),
             palette_art_seq: 0,
             palette_covers: HashMap::new(),
             sound_status: String::new(),

@@ -403,7 +403,7 @@ fn draw_atoll_spectrum(
 
 /// Formats short macOS Calendar month + day pieces (e.g. `("DEC", "22", "Tue")`).
 fn format_calendar_parts(en: bool) -> (&'static str, String, &'static str) {
-    let now = chrono::Local::now();
+    let now = chrono::Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
     let month = match now.month() {
         1 => "JAN",
         2 => "FEB",
@@ -1399,7 +1399,11 @@ fn draw_live_notification_toast(
         ""
     };
     let app_disp = display_notif_app_name(&notif.app_name, en);
-    let tag = format!("{}{} • {}", prefix, app_disp.to_uppercase(), notif.timestamp_str);
+    let timestamp = crate::prayer::format_prayer_time(
+        &notif.timestamp_str,
+        ctx.app_state.clock_24h,
+    );
+    let tag = format!("{}{} • {}", prefix, app_disp.to_uppercase(), timestamp);
     let tag_col = (
         ((nr * 0.30 + 0.70).min(1.0) * 255.0) as u8,
         ((ng * 0.30 + 0.70).min(1.0) * 255.0) as u8,
@@ -3078,10 +3082,14 @@ fn draw_page_prayer(
         None,
     );
     let next_p_disp = prayer_display_name(&ps.next_prayer_name, en);
+    let next_time = crate::prayer::format_prayer_time(
+        &ps.next_prayer_time,
+        ctx.app_state.clock_24h,
+    );
     let next_str = if en {
-        format!("{} at {} ({})", next_p_disp, ps.next_prayer_time, ps.countdown_str)
+        format!("{} at {} ({})", next_p_disp, next_time, ps.countdown_str)
     } else {
-        format!("{} pukul {} ({})", next_p_disp, ps.next_prayer_time, ps.countdown_str)
+        format!("{} pukul {} ({})", next_p_disp, next_time, ps.countdown_str)
     };
     fonts.draw_text_centered_y(pixmap, px + 2.0, py + 24.5, &next_str, 14.2, true, alpha_scale(ATOLL_TEXT_PRIMARY, op), Some(left_w));
 
@@ -3153,12 +3161,13 @@ fn draw_page_prayer(
             Some(card_w - 6.0),
         );
 
-        let t_w = fonts.measure_width(time_str, 13.8, true);
+        let time_str = crate::prayer::format_prayer_time(time_str, ctx.app_state.clock_24h);
+        let t_w = fonts.measure_width(&time_str, 13.8, true);
         fonts.draw_text_centered_y(
             pixmap,
             cx + ((card_w - t_w) * 0.5).max(3.0),
             card_y + card_h * 0.70,
-            time_str,
+            &time_str,
             13.8,
             true,
             alpha_scale(ATOLL_TEXT_PRIMARY, op),

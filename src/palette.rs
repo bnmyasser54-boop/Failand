@@ -100,13 +100,14 @@ impl PaletteSearchManager {
             .unwrap_or_default()
     }
 
-    pub fn cancel(&self) {
+    pub fn cancel(&self) -> u64 {
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         if let Ok(mut results) = self.shared.lock() {
             results.generation = generation;
             results.loading = false;
             results.seq = results.seq.wrapping_add(1);
         }
+        generation
     }
 
     /// Starts a new generation. Older workers may finish their HTTP request,
@@ -116,6 +117,7 @@ impl PaletteSearchManager {
         query: String,
         youtube_api_key: Option<String>,
         offline_index: Option<PathBuf>,
+        youtube_enabled: bool,
     ) -> u64 {
         let query = query.trim().to_string();
         let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
@@ -157,11 +159,17 @@ impl PaletteSearchManager {
             }
 
             match youtube_api_key {
-                Some(key) if !key.trim().is_empty() => {
+                Some(key) if youtube_enabled && !key.trim().is_empty() => {
                     match search_youtube(&query, key.trim()) {
                         Ok(items) => music = items,
                         Err(message) => error = Some(message),
                     }
+                }
+                _ if !youtube_enabled => {
+                    notice = Some(
+                        "YouTube Data API search is disabled in Settings; web search is still available."
+                            .to_string(),
+                    );
                 }
                 _ => {
                     notice = Some(

@@ -1,4 +1,3 @@
-use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 #[cfg(target_os = "linux")]
@@ -268,7 +267,10 @@ impl NotificationHub {
             summary: final_summary,
             body: clean_body,
             urgency,
-            timestamp_str: Local::now().format("%H:%M").to_string(),
+            timestamp_str: chrono::Utc::now()
+                .with_timezone(&chrono_tz::Africa::Cairo)
+                .format("%H:%M")
+                .to_string(),
             category: category.to_string(),
             read: false,
         };

@@ -189,16 +189,12 @@ pub fn decode_to_squircle(raw_bytes: &[u8]) -> Option<Arc<AlbumArt>> {
     if raw_bytes.is_empty() || raw_bytes.len() > MAX_RAW_BYTES {
         return None;
     }
-    let reader = image::ImageReader::new(std::io::Cursor::new(raw_bytes))
-        .with_guessed_format()
-        .ok()?
-        .limits(
-            image::Limits::default()
-                .max_image_width(4096)
-                .max_image_height(4096)
-                .max_total_pixels(16 * 1024 * 1024),
-        );
-    let img = reader.decode().ok()?;
+    let limits = image::Limits {
+        max_image_width: 4096,
+        max_image_height: 4096,
+        max_total_pixels: 16 * 1024 * 1024,
+    };
+    let img = image::load_from_memory_with_limits(raw_bytes, limits).ok()?;
     let w = img.width();
     let h = img.height();
     if w == 0 || h == 0 {

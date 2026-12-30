@@ -147,7 +147,9 @@ fn default_aeri_url() -> String {
 }
 
 fn default_aeri_profile() -> String {
-    "aeri-0.5.2".to_string()
+    // Do not assume that the user's installed Aeri supports advanced commands.
+    // The settings page can explicitly select the verified 0.5.2 profile.
+    "aeri-unverified".to_string()
 }
 
 fn default_alert_sound_mode() -> String {
@@ -299,8 +301,10 @@ pub fn format_compact_idle_summary(
     prayer_name: &str,
     prayer_time: &str,
     en: bool,
+    use_24_hour: bool,
 ) -> String {
     if prayer_enabled {
+        let prayer_time = crate::prayer::format_prayer_time(prayer_time, use_24_hour);
         format!("{} {}", prayer_display_name(prayer_name, en), prayer_time)
     } else {
         format_short_date(en)
