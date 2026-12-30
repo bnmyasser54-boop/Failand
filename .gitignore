@@ -8,3 +8,6 @@
 *.res
 *.manifest
 .DS_Store
+
+# Temporary local CI diagnostics
+/ci-cargo-*.log
