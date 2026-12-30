@@ -1,0 +1,10 @@
+/target/
+/package/
+*.zip
+*.exe
+*.pdb
+*.ilk
+*.obj
+*.res
+*.manifest
+.DS_Store

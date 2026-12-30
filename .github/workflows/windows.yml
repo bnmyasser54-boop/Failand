@@ -1,0 +1,60 @@
+name: Windows portable build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x86_64 check, tests, portable ZIP
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust and Windows target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Check Windows target
+        run: cargo check --target x86_64-pc-windows-msvc
+
+      - name: Run Windows tests
+        run: cargo test --target x86_64-pc-windows-msvc
+
+      - name: Build portable executable
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Stage portable files and licenses
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'package'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item 'target/x86_64-pc-windows-msvc/release/arwiland.exe' $stage
+          Copy-Item 'README.md' $stage
+          Copy-Item 'LICENSES.md' $stage
+          Copy-Item 'assets/arwiland.svg' $stage
+
+      - name: Create portable Windows ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'arwiland-windows-x86_64.zip'
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path 'package/*' -DestinationPath $zip
+          Get-Item $zip | Select-Object Name, Length
+
+      - name: Upload portable Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: arwiland-windows-x86_64
+          path: arwiland-windows-x86_64.zip
+          if-no-files-found: error
