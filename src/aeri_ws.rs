@@ -901,15 +901,20 @@ mod tests {
 
     #[test]
     fn protocol_commands_match_aeri_wire_names() {
-        assert_eq!(command_toggle(), r#"{"cmd":"toggle"}"#);
-        assert_eq!(
+        fn assert_json(actual: String, expected: Value) {
+            let actual: Value = serde_json::from_str(&actual).unwrap();
+            assert_eq!(actual, expected);
+        }
+
+        assert_json(command_toggle(), json!({"cmd": "toggle"}));
+        assert_json(
             command_enqueue("dQw4w9WgXcQ", true).unwrap(),
-            r#"{"cmd":"enqueue","value":"dQw4w9WgXcQ","next":true}"#
+            json!({"cmd": "enqueue", "value": "dQw4w9WgXcQ", "next": true}),
         );
         assert!(command_enqueue("bad", false).is_err());
-        assert_eq!(
+        assert_json(
             command_move(4, 2, Some("dQw4w9WgXcQ")),
-            r#"{"cmd":"move","value":4,"to":2,"id":"dQw4w9WgXcQ"}"#
+            json!({"cmd": "move", "value": 4, "to": 2, "id": "dQw4w9WgXcQ"}),
         );
         assert!(command_repeat(Some("two")).is_err());
         assert!(command_set_volume(-0.1).is_err());

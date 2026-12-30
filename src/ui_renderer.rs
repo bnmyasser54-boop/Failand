@@ -7982,7 +7982,6 @@ pub(crate) fn draw_palette_page(
             hitmap.push(queue, UiAction::PaletteQueueMusic(index));
             row_y += 47.0;
         }
-        row_index = results.web.len() + results.music.len();
         row_y += 4.0;
     }
 
