@@ -624,6 +624,9 @@ pub(crate) fn draw_panel(
             row_y += 18.0;
             let elements = ctx.app_state.island_elements.clone();
             for (index, element) in elements.iter().enumerate() {
+                if !matches!(element.id.as_str(), "media" | "notifications" | "focus" | "todo" | "shelf" | "prayer") {
+                    continue;
+                }
                 island_row(pixmap, fonts, ctx, hitmap, x, row_y, w, index, &element.id, element.enabled);
                 row_y += ROW_H + 3.0;
             }

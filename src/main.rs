@@ -379,7 +379,9 @@ fn request_palette_search(
         ctx.palette_pending_query = query.clone();
         ctx.palette_results = palette::PaletteResults::default();
         ctx.palette_results.loading = true;
-        ctx.palette_last_query_at = None;
+        // Start the debounce window at the latest query change. Resetting this
+        // to None would bypass the debounce on the very next frame.
+        ctx.palette_last_query_at = Some(Instant::now());
         ctx.palette_selected = 0;
         ctx.palette_scroll = 0;
     }
@@ -615,9 +617,13 @@ fn open_palette(ctx: &mut RuntimeContext, manager: &PaletteSearchManager) {
     ctx.expanded = true;
     ctx.set_active_tab(ActiveTab::Palette);
     ctx.focused_input = Some(InputField::Palette);
+    ctx.palette_draft.clear();
     ctx.palette_selected = 0;
     ctx.palette_scroll = 0;
-    manager.cancel();
+    ctx.palette_generation = manager.cancel();
+    ctx.palette_pending_query.clear();
+    ctx.palette_last_query_at = None;
+    ctx.palette_results = palette::PaletteResults::default();
     update_target_size(ctx);
 }
 
@@ -625,7 +631,11 @@ fn close_palette(
     ctx: &mut RuntimeContext,
     manager: &PaletteSearchManager,
 ) {
-    manager.cancel();
+    ctx.palette_generation = manager.cancel();
+    ctx.palette_pending_query.clear();
+    ctx.palette_last_query_at = None;
+    ctx.palette_results = palette::PaletteResults::default();
+    ctx.palette_draft.clear();
     ctx.focused_input = None;
     ctx.expanded = false;
     update_target_size(ctx);
@@ -962,7 +972,7 @@ fn handle_extended_action(
                 ctx.aeri_notice = "Aeri did not report a seekable duration.".to_string();
                 return;
             }
-            let fraction = ((fx - rect.x) / rect.w).clamp(0.0, 1.0);
+            let fraction = ((fx - rect.x) / rect.w).clamp(0.0, 1.0) as f64;
             let target = fraction * snapshot.duration as f64;
             ensure_aeri_client(client, ctx);
             let result = client
@@ -1254,6 +1264,13 @@ fn handle_extended_action(
             if let Some(element) = ctx.app_state.island_elements.get_mut(index) {
                 element.enabled = !element.enabled;
                 ctx.app_state.save();
+            }
+            if !ctx.island_tab_enabled(ctx.active_tab) {
+                let next = ctx.first_enabled_island_tab();
+                if next != ctx.active_tab {
+                    ctx.set_active_tab(next);
+                    update_target_size(ctx);
+                }
             }
         }
         UiAction::SettingPickAeriDownloads => {
@@ -1886,6 +1903,7 @@ fn main() {
                                             let back = ctx.prev_tab_before_settings;
                                             ctx.set_active_tab(back);
                                         } else {
+                                            ctx.settings_section = SettingsSection::General;
                                             ctx.set_active_tab(ActiveTab::Settings);
                                         }
                                         update_target_size(&mut ctx);
@@ -2539,10 +2557,9 @@ fn main() {
                         Some(InputField::Palette) => {
                             if ctx.palette_draft.len() < 200 {
                                 ctx.palette_draft.push(ch);
-                                ctx.palette_last_query_at = None;
                                 // Invalidate the old generation as soon as the
                                 // query changes, not only when the new request starts.
-                                search_manager.cancel();
+                                ctx.palette_generation = search_manager.cancel();
                                 ctx.cursor_blink = 0.0;
                                 needs_redraw = true;
                             }
@@ -2570,8 +2587,7 @@ fn main() {
                         }
                         Some(InputField::Palette) => {
                             ctx.palette_draft.pop();
-                            ctx.palette_last_query_at = None;
-                            search_manager.cancel();
+                            ctx.palette_generation = search_manager.cancel();
                             needs_redraw = true;
                         }
                         Some(InputField::Shortcut) => {

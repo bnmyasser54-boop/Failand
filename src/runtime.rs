@@ -52,6 +52,18 @@ pub enum ActiveTab {
     Aeri,
 }
 
+pub fn island_element_id(tab: ActiveTab) -> Option<&'static str> {
+    match tab {
+        ActiveTab::Media => Some("media"),
+        ActiveTab::Notif => Some("notifications"),
+        ActiveTab::Focus => Some("focus"),
+        ActiveTab::Todo => Some("todo"),
+        ActiveTab::Shelf => Some("shelf"),
+        ActiveTab::Prayer => Some("prayer"),
+        _ => None,
+    }
+}
+
 impl ActiveTab {
     pub fn seg_index(self) -> Option<usize> {
         match self {
@@ -562,6 +574,39 @@ impl RuntimeContext {
             && !(self.cached_media.has_player && self.cached_media.playing)
             && !self.pomo_running
             && !self.alarm_ringing
+    }
+
+    pub fn island_tab_enabled(&self, tab: ActiveTab) -> bool {
+        if tab == ActiveTab::Prayer && !self.app_state.prayer_enabled {
+            return false;
+        }
+        let Some(id) = island_element_id(tab) else {
+            return true;
+        };
+        self.app_state
+            .island_elements
+            .iter()
+            .find(|element| element.id == id)
+            .map(|element| element.enabled)
+            .unwrap_or(true)
+    }
+
+    pub fn island_tab_order(&self, tab: ActiveTab) -> usize {
+        let Some(id) = island_element_id(tab) else {
+            return usize::MAX;
+        };
+        self.app_state
+            .island_elements
+            .iter()
+            .position(|element| element.id == id)
+            .unwrap_or(usize::MAX)
+    }
+
+    pub fn first_enabled_island_tab(&self) -> ActiveTab {
+        [ActiveTab::Media, ActiveTab::Notif, ActiveTab::Focus, ActiveTab::Todo, ActiveTab::Shelf, ActiveTab::Prayer]
+            .into_iter()
+            .find(|tab| self.island_tab_enabled(*tab))
+            .unwrap_or(ActiveTab::Media)
     }
 
     pub fn active_m3_palette(&self) -> M3Palette {

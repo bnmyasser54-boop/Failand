@@ -3947,17 +3947,23 @@ fn draw_expanded_header(
         (ActiveTab::Prayer, if en { "Prayer" } else { "Sholat" }),
     ];
 
-    let visible_tab_count = if ctx.app_state.prayer_enabled { 6 } else { 5 };
+    let mut visible_tabs: Vec<(ActiveTab, &str)> = tab_defs
+        .iter()
+        .copied()
+        .filter(|(tab, _)| ctx.island_tab_enabled(*tab))
+        .collect();
+    visible_tabs.sort_by_key(|(tab, _)| ctx.island_tab_order(*tab));
     let mut tab_widths = [0.0f32; 6];
     let mut tab_labels: [String; 6] = Default::default();
     let mut nav_total_w = 4.0f32;
-    for (i, (tid, lbl)) in tab_defs.iter().take(visible_tab_count).enumerate() {
+    for (i, (tid, lbl)) in visible_tabs.iter().enumerate() {
         let txt = if *tid == ActiveTab::Notif && ctx.unread_notif_count > 0 {
             format!("Notif {}", ctx.unread_notif_count.min(99))
         } else {
             (*lbl).to_string()
         };
-        let p = ctx.tab_spring_pos[i].clamp(0.0, 1.15) as f32;
+        let spring_i = tid.seg_index().unwrap_or(i);
+        let p = ctx.tab_spring_pos[spring_i].clamp(0.0, 1.15) as f32;
         let lw = fonts.measure_width(&txt, 11.8, true);
         let tw = 27.0 + (lw + 10.0) * p;
         tab_widths[i] = tw;
@@ -4033,7 +4039,8 @@ fn draw_expanded_header(
     );
 
     let mut tx = nav_x + 3.0;
-    for (i, (tid, _)) in tab_defs.iter().take(visible_tab_count).enumerate() {
+    for (i, (tid, _)) in visible_tabs.iter().enumerate() {
+        let spring_i = tid.seg_index().unwrap_or(i);
         let tw = tab_widths[i];
         let pill_r = HitRect::new(tx, y + 2.0, tw, hdr_h - 4.0);
         let active = ctx.active_tab == *tid;
@@ -4092,9 +4099,9 @@ fn draw_expanded_header(
 
         let icon_cx = pill_r.x + 13.5;
         let icon_cy = pill_r.y + pill_r.h * 0.5;
-        draw_tab_icon(pixmap, i, icon_cx, icon_cy, fg_a);
+        draw_tab_icon(pixmap, spring_i, icon_cx, icon_cy, fg_a);
 
-        let p = ctx.tab_spring_pos[i].clamp(0.0, 1.0) as f32;
+        let p = ctx.tab_spring_pos[spring_i].clamp(0.0, 1.0) as f32;
         if p > 0.08 {
             let lbl_clip = HitRect::new(pill_r.x + 22.0, pill_r.y, (pill_r.w - 25.0).max(0.0), pill_r.h);
             let by = fonts.centered_baseline(icon_cy, 11.8, true);
