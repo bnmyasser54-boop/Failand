@@ -1,0 +1,251 @@
+    Updating crates.io index
+     Locking 5 packages to highest compatible versions
+      Adding base64 v0.22.1 (available: v0.23.1)
+      Adding chrono-tz v0.10.4
+      Adding phf v0.12.1
+      Adding phf_shared v0.12.1
+      Adding siphasher v1.0.6
+ Downloading crates ...
+  Downloaded rand v0.8.8
+  Downloaded adler2 v2.0.1
+  Downloaded cfg-if v1.0.5
+  Downloaded byteorder-lite v0.1.0
+  Downloaded rand_chacha v0.3.1
+  Downloaded arrayref v0.3.9
+  Downloaded block-buffer v0.10.4
+  Downloaded phf_shared v0.12.1
+  Downloaded fdeflate v0.3.7
+  Downloaded strict-num v0.1.1
+  Downloaded cpufeatures v0.2.17
+  Downloaded itoa v1.0.18
+  Downloaded siphasher v1.0.6
+  Downloaded generic-array v0.14.7
+  Downloaded quick-error v2.0.1
+  Downloaded crypto-common v0.1.7
+  Downloaded windows-link v0.2.1
+  Downloaded sha1 v0.10.7
+  Downloaded windows-result v0.2.0
+  Downloaded version_check v0.9.5
+  Downloaded windows-implement v0.58.0
+  Downloaded windows-strings v0.1.0
+  Downloaded windows-targets v0.52.6
+  Downloaded windows-interface v0.58.0
+  Downloaded digest v0.10.7
+  Downloaded autocfg v1.5.1
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded rand_core v0.6.4
+  Downloaded simd-adler32 v0.3.10
+  Downloaded quote v1.0.47
+  Downloaded phf v0.12.1
+  Downloaded bitflags v1.3.2
+  Downloaded windows-core v0.58.0
+  Downloaded zune-core v0.5.3
+  Downloaded zmij v1.0.23
+  Downloaded tiny-skia-path v0.11.4
+  Downloaded bitflags v2.13.2
+  Downloaded bytemuck v1.25.2
+  Downloaded getrandom v0.2.17
+  Downloaded arrayvec v0.7.8
+  Downloaded crc32fast v1.5.5
+  Downloaded unicode-ident v1.0.27
+  Downloaded num-traits v0.2.19
+  Downloaded serde_derive v1.0.229
+  Downloaded base64 v0.22.1
+  Downloaded miniz_oxide v0.8.9
+  Downloaded proc-macro2 v1.0.107
+  Downloaded image-webp v0.2.4
+  Downloaded miniz_oxide v0.9.1
+  Downloaded serde_core v1.0.229
+  Downloaded log v0.4.35
+  Downloaded zune-jpeg v0.5.15
+  Downloaded winresource v0.1.31
+  Downloaded serde v1.0.229
+  Downloaded memchr v2.8.3
+  Downloaded typenum v1.20.1
+  Downloaded flate2 v1.1.11
+  Downloaded png v0.17.16
+  Downloaded png v0.18.1
+  Downloaded serde_json v1.0.154
+  Downloaded moxcms v0.8.1
+  Downloaded tiny-skia v0.11.4
+  Downloaded zlib-rs v0.6.8
+  Downloaded chrono v0.4.45
+  Downloaded syn v2.0.119
+  Downloaded syn v3.0.9
+  Downloaded image v0.25.10
+  Downloaded zerocopy v0.8.63
+  Downloaded chrono-tz v0.10.4
+  Downloaded windows_x86_64_msvc v0.52.6
+  Downloaded pxfm v0.1.30
+  Downloaded windows v0.58.0
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+    Checking cfg-if v1.0.5
+   Compiling version_check v0.9.5
+    Checking simd-adler32 v0.3.10
+   Compiling autocfg v1.5.1
+   Compiling crc32fast v1.5.5
+    Checking adler2 v2.0.1
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling num-traits v0.2.19
+   Compiling generic-array v0.14.7
+   Compiling serde_core v1.0.229
+    Checking miniz_oxide v0.9.1
+   Compiling zerocopy v0.8.63
+    Checking typenum v1.20.1
+   Compiling syn v2.0.119
+   Compiling syn v3.0.9
+    Checking flate2 v1.1.11
+    Checking windows-targets v0.52.6
+    Checking miniz_oxide v0.8.9
+    Checking fdeflate v0.3.7
+   Compiling serde v1.0.229
+    Checking windows-result v0.2.0
+    Checking getrandom v0.2.17
+    Checking siphasher v1.0.6
+    Checking bytemuck v1.25.2
+   Compiling zmij v1.0.23
+    Checking phf_shared v0.12.1
+    Checking rand_core v0.6.4
+    Checking windows-strings v0.1.0
+    Checking block-buffer v0.10.4
+    Checking crypto-common v0.1.7
+   Compiling winresource v0.1.31
+   Compiling serde_derive v1.0.229
+    Checking bitflags v1.3.2
+    Checking pxfm v0.1.30
+    Checking ppv-lite86 v0.2.21
+   Compiling windows-implement v0.58.0
+   Compiling windows-interface v0.58.0
+   Compiling serde_json v1.0.154
+    Checking byteorder-lite v0.1.0
+    Checking bitflags v2.13.2
+    Checking arrayref v0.3.9
+    Checking strict-num v0.1.1
+    Checking windows-link v0.2.1
+    Checking quick-error v2.0.1
+    Checking zune-core v0.5.3
+   Compiling chrono-tz v0.10.4
+    Checking zune-jpeg v0.5.15
+    Checking windows-core v0.58.0
+    Checking image-webp v0.2.4
+    Checking tiny-skia-path v0.11.4
+    Checking png v0.18.1
+    Checking moxcms v0.8.1
+    Checking rand_chacha v0.3.1
+    Checking png v0.17.16
+   Compiling arwiland v0.0.7 (D:\a\Failand\Failand)
+    Checking digest v0.10.7
+    Checking phf v0.12.1
+    Checking arrayvec v0.7.8
+    Checking itoa v1.0.18
+    Checking memchr v2.8.3
+    Checking log v0.4.35
+    Checking cpufeatures v0.2.17
+    Checking chrono v0.4.45
+    Checking sha1 v0.10.7
+    Checking tiny-skia v0.11.4
+    Checking rand v0.8.8
+    Checking windows v0.58.0
+    Checking base64 v0.22.1
+    Checking image v0.25.10
+warning: unused import: `Datelike`
+  --> src\prayer.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Duration, NaiveDate, Offset, TimeZone, Timelike, Utc};
+   |                        ^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `chrono::Local`
+ --> src\runtime.rs:1:5
+  |
+1 | use chrono::Local;
+  |     ^^^^^^^^^^^^^
+
+warning: unused import: `AeriConnectionState`
+  --> src\main.rs:35:27
+   |
+35 | use aeri_ws::{AeriClient, AeriConnectionState};
+   |                           ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HotkeyAction`
+  --> src\main.rs:36:15
+   |
+36 | use hotkeys::{HotkeyAction, HotkeyRegistration};
+   |               ^^^^^^^^^^^^
+
+error[E0599]: no method named `max_image_width` found for struct `image::Limits` in the current scope
+   --> src\album_art.rs:197:18
+    |
+196 |             image::Limits::default()
+197 |                 .max_image_width(4096)
+    |                  ^^^^^^^^^^^^^^^------ help: remove the arguments
+    |                  |
+    |                  field, not a method
+
+error[E0599]: no method named `decode` found for unit type `()` in the current scope
+   --> src\album_art.rs:201:22
+    |
+201 |     let img = reader.decode().ok()?;
+    |                      ^^^^^^ method not found in `()`
+
+error[E0004]: non-exhaustive patterns: `Some(InputField::Palette)` not covered
+    --> src\main.rs:1755:27
+     |
+1755 |                     match ctx.focused_input {
+     |                           ^^^^^^^^^^^^^^^^^ pattern `Some(InputField::Palette)` not covered
+     |
+note: `std::option::Option<InputField>` defined here
+    --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core\src\option.rs:598:0
+    ::: /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core\src\option.rs:606:4
+     |
+     = note: not covered
+     = note: the matched value is of type `std::option::Option<InputField>`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+     |
+1770 ~                         None => {},
+1771 +                         Some(InputField::Palette) => todo!()
+     |
+
+error[E0004]: non-exhaustive patterns: `Some(InputField::Palette)` not covered
+    --> src\main.rs:1775:27
+     |
+1775 |                     match ctx.focused_input {
+     |                           ^^^^^^^^^^^^^^^^^ pattern `Some(InputField::Palette)` not covered
+     |
+note: `std::option::Option<InputField>` defined here
+    --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core\src\option.rs:598:0
+    ::: /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core\src\option.rs:606:4
+     |
+     = note: not covered
+     = note: the matched value is of type `std::option::Option<InputField>`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+     |
+1784 ~                         None => {},
+1785 +                         Some(InputField::Palette) => todo!()
+     |
+
+error[E0004]: non-exhaustive patterns: `Some(InputField::Palette)` not covered
+    --> src\main.rs:1789:27
+     |
+1789 |                     match ctx.focused_input {
+     |                           ^^^^^^^^^^^^^^^^^ pattern `Some(InputField::Palette)` not covered
+     |
+note: `std::option::Option<InputField>` defined here
+    --> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core\src\option.rs:598:0
+    ::: /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core\src\option.rs:606:4
+     |
+     = note: not covered
+     = note: the matched value is of type `std::option::Option<InputField>`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+     |
+1798 ~                         None => {},
+1799 +                         Some(InputField::Palette) => todo!()
+     |
+
+Some errors have detailed explanations: E0004, E0599.
+For more information about an error, try `rustc --explain E0004`.
+warning: `arwiland` (bin "arwiland") generated 4 warnings
+error: could not compile `arwiland` (bin "arwiland") due to 5 previous errors; 4 warnings emitted
