@@ -5,8 +5,6 @@ on:
   push:
     paths:
       - ".github/workflows/fetch-vendor.yml"
-      - "Cargo.toml"
-      - "Cargo.lock"
 
 permissions:
   contents: write
@@ -22,38 +20,19 @@ jobs:
 
       - name: Vendor all crates for the Linux target
         run: |
-          mkdir -p vendor ci-logs
-          set +e
-          cargo vendor --locked vendor > /tmp/vendor-config.toml 2>/tmp/vendor.log
-          rc=$?
-          cp /tmp/vendor.log ci-logs/vendor.log || true
-          if [ $rc -ne 0 ]; then
-            echo "cargo vendor failed rc=$rc"
-            tail -n 60 /tmp/vendor.log
-            git config user.name "ci-bot"
-            git config user.email "ci@example.com"
-            git add -f ci-logs/vendor.log
-            git commit -m "ci: vendor log" || true
-            git push origin HEAD:${GITHUB_REF_NAME} || true
-            exit 1
-          fi
-          du -sh vendor
-          ls vendor | wc -l
-          wc -l ci-logs/vendor.log || true
-
-      - name: Pack vendor into split archives
-        run: |
-          echo "packing..."
+          mkdir -p .ci-vendor
+          cargo vendor --locked vendor > /tmp/vendor-config.toml
+          echo "vendored crates: $(ls vendor | wc -l)"
           tar -cJf /tmp/vendor.tar.xz vendor
+          rm -rf vendor
           ls -lh /tmp/vendor.tar.xz
-          split -b 40m -d -a 3 /tmp/vendor.tar.xz vendor/vendor.tar.xz.part.
-          rm -f vendor/vendor.tar.xz.part.*/  2>/dev/null || true
-          ls -lh vendor/vendor.tar.xz.part.* | head -20
-          rm -f /tmp/vendor-config.toml
+          split -b 25m -d -a 2 /tmp/vendor.tar.xz .ci-vendor/vendor.tar.xz.part.
+          ls -lh .ci-vendor
 
-      - name: Upload vendor archive as artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: vendor-cache
-          path: vendor/vendor.tar.xz.part.*
-          retention-days: 2
+      - name: Commit vendor cache to branch
+        run: |
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add -f .ci-vendor
+          git commit -m "ci: vendor cache" || true
+          git push origin HEAD:${GITHUB_REF_NAME}
