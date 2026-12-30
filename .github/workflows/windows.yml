@@ -52,6 +52,26 @@ jobs:
           Compress-Archive -Path 'package/*' -DestinationPath $zip
           Get-Item $zip | Select-Object Name, Length
 
+      - name: Verify portable Windows ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zipPath = (Resolve-Path 'arwiland-windows-x86_64.zip').Path
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $required = @('arwiland.exe', 'README.md', 'LICENSES.md', 'arwiland.svg')
+            foreach ($name in $required) {
+              $entry = $archive.GetEntry($name)
+              if ($null -eq $entry) { throw "Missing ZIP entry: $name" }
+              if ($entry.Length -le 0) { throw "Empty ZIP entry: $name" }
+              Write-Output "$name ($($entry.Length) bytes)"
+            }
+            $exe = $archive.GetEntry('arwiland.exe')
+            if ($exe.Length -lt 1024) { throw 'Portable executable is unexpectedly small' }
+          } finally {
+            $archive.Dispose()
+          }
       - name: Upload portable Windows artifact
         uses: actions/upload-artifact@v4
         with:
