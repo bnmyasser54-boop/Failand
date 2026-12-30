@@ -7,7 +7,7 @@
 //! a local estimate, not an official mosque timetable; verify local congregation
 //! times when they differ. Reference values and the source URL are in README.md.
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Offset, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::{Africa::Cairo, Tz};
 use serde::{Deserialize, Serialize};
 
@@ -302,7 +302,7 @@ fn entries_for_date(date: NaiveDate) -> Option<Vec<(String, String, u32)>> {
     // PrayTime's initial estimates: Fajr, sunrise, Dhuhr, Asr, sunset,
     // Maghrib, Isha. Each processTimes field uses the previous iteration's
     // values, just as in the reference implementation.
-    let initial = [5.0, 6.0, 12.0, 13.0, 18.0, 18.0, 24.0];
+    let initial = [5.0, 6.0, 12.0, 13.0, 18.0, 18.0, 18.0];
     let fajr = angle_time(utc_midnight, 19.5, initial[0], -1.0);
     let sunrise = angle_time(utc_midnight, 0.833, initial[1], -1.0);
     let dhuhr = mid_day(utc_midnight, initial[2]);

@@ -39,7 +39,20 @@ jobs:
           exit "$status"
 
       - name: Run Windows tests
-        run: cargo test --target x86_64-pc-windows-msvc
+        shell: bash
+        run: |
+          set +e
+          cargo test --target x86_64-pc-windows-msvc > ci-cargo-test.log 2>&1
+          status=$?
+          cat ci-cargo-test.log
+          if [ "$status" -ne 0 ]; then
+            git config user.email 'arena-diagnostics@localhost'
+            git config user.name 'Arena diagnostics'
+            git add ci-cargo-test.log
+            git commit -m 'Windows test diagnostics [skip ci]' || true
+            git push origin HEAD:arena/b830acf2-failand || true
+          fi
+          exit "$status"
 
       - name: Build portable executable
         run: cargo build --release --target x86_64-pc-windows-msvc

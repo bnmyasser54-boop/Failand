@@ -102,6 +102,7 @@ impl Default for AeriStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AeriCapabilities {
     pub seek: bool,
+    pub volume: bool,
     pub queue: bool,
     pub play_next: bool,
     pub local_downloads: bool,
@@ -112,6 +113,7 @@ impl AeriCapabilities {
         if profile == "aeri-0.5.2" {
             Self {
                 seek: true,
+                volume: true,
                 queue: true,
                 play_next: true,
                 // Aeri has no remote command for searching or playing its local
@@ -124,6 +126,7 @@ impl AeriCapabilities {
             // commands remain available; advanced queue actions are disabled.
             Self {
                 seek: false,
+                volume: false,
                 queue: false,
                 play_next: false,
                 local_downloads: false,
@@ -134,6 +137,8 @@ impl AeriCapabilities {
     pub fn reason(self, action: &str) -> &'static str {
         match action {
             "seek" if !self.seek => "Seek requires the verified Aeri 0.5.2 protocol profile.",
+            "volume" if !self.volume => "Volume control requires the verified Aeri 0.5.2 protocol profile.",
+            "enqueue" if !self.play_next => "Playing or queueing a video requires the verified Aeri 0.5.2 protocol profile.",
             "queue" if !self.queue => "Queue editing is disabled for this Aeri protocol profile.",
             "play_next" if !self.play_next => "Play next requires enqueue support in Aeri 0.5.2.",
             "offline" => "Aeri exposes no remote local-download search/play command.",
@@ -882,6 +887,17 @@ fn parse_frame(buffer: &[u8]) -> Result<Option<ParsedFrame>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_profiles_disable_advanced_commands() {
+        let unknown = AeriCapabilities::for_profile("aeri-unverified");
+        assert!(!unknown.seek);
+        assert!(!unknown.volume);
+        assert!(!unknown.queue);
+        assert!(!unknown.play_next);
+        let verified = AeriCapabilities::for_profile("aeri-0.5.2");
+        assert!(verified.seek && verified.volume && verified.queue && verified.play_next);
+    }
 
     #[test]
     fn protocol_commands_match_aeri_wire_names() {

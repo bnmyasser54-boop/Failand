@@ -7933,11 +7933,29 @@ pub(crate) fn draw_palette_page(
     if !results.music.is_empty() {
         panel_label(pixmap, fonts, if en { "YOUTUBE DATA API · CHANNEL IS NOT VERIFIED ARTIST" } else { "YOUTUBE DATA API · CHANNEL BUKAN ARTIS TERVERIFIKASI" }, px, row_y + 7.0, 8.8, m3.primary, 235, op, Some(pw));
         row_y += 19.0;
-        let start = ctx.palette_scroll.min(results.music.len().saturating_sub(1));
-        let available = ((bottom - row_y) / 47.0).floor().max(0.0) as usize;
+        let selected_offline = selected >= results.web.len() + results.music.len()
+            && selected < results.web.len() + results.music.len() + results.offline.len();
+        let available = if selected_offline {
+            0
+        } else {
+            ((bottom - row_y) / 47.0).floor().max(0.0) as usize
+        };
+        let mut start = ctx.palette_scroll.min(results.music.len().saturating_sub(1));
+        if let Some(selected_music) = selected
+            .checked_sub(results.web.len())
+            .filter(|index| *index < results.music.len())
+        {
+            if selected_music < start {
+                start = selected_music;
+            } else if selected_music >= start + available {
+                start = selected_music + 1 - available;
+            }
+        }
+        let start = start.min(results.music.len().saturating_sub(1));
         for (offset, song) in results.music.iter().skip(start).take(available).enumerate() {
             let index = start + offset;
             if row_y + 45.0 > bottom { break; }
+            row_index = results.web.len() + index;
             let rect = HitRect::new(px, row_y, pw, 44.0);
             if selected == row_index {
                 fill_round_rect(pixmap, rect.x, rect.y, rect.w, rect.h, 10.0, alpha_scale(rgba_u8(m3.secondary_container, 255), op));
@@ -7956,21 +7974,35 @@ pub(crate) fn draw_palette_page(
             panel_label(pixmap, fonts, "▶", play.x + 10.0, play.y + 12.5, 11.0, m3.primary, 255, op, None);
             panel_label(pixmap, fonts, "Next", next.x + 2.0, next.y + 12.5, 8.5, m3.on_surface, 235, op, None);
             panel_label(pixmap, fonts, "+Q", queue.x + 3.0, queue.y + 12.5, 9.0, m3.on_surface, 235, op, None);
+            // The broad row is registered first so the specific buttons win
+            // reverse-order hit testing.
+            hitmap.push(rect, UiAction::PalettePlayMusic(index));
             hitmap.push(play, UiAction::PalettePlayMusic(index));
             hitmap.push(next, UiAction::PaletteNextMusic(index));
             hitmap.push(queue, UiAction::PaletteQueueMusic(index));
-            hitmap.push(rect, UiAction::PalettePlayMusic(index));
-            row_index += 1;
             row_y += 47.0;
         }
+        row_index = results.web.len() + results.music.len();
         row_y += 4.0;
     }
 
     if !results.offline.is_empty() {
         panel_label(pixmap, fonts, if en { "AERI OFFLINE · READ-ONLY / DEFAULT PLAYER" } else { "AERI OFFLINE · BACA-SAJA / PLAYER STANDAR" }, px, row_y + 7.0, 8.8, m3.primary, 235, op, Some(pw));
         row_y += 19.0;
-        for (index, song) in results.offline.iter().take(4).enumerate() {
+        let offline_available = (((bottom - row_y) / 35.0).floor().max(0.0) as usize).min(4);
+        let selected_offline_index = selected
+            .checked_sub(results.web.len() + results.music.len())
+            .filter(|index| *index < results.offline.len());
+        let mut offline_start = 0usize;
+        if let Some(index) = selected_offline_index {
+            if index >= offline_available {
+                offline_start = index + 1 - offline_available;
+            }
+        }
+        for (offset, song) in results.offline.iter().skip(offline_start).take(offline_available).enumerate() {
+            let index = offline_start + offset;
             if row_y + 34.0 > bottom { break; }
+            row_index = results.web.len() + results.music.len() + index;
             let rect = HitRect::new(px, row_y, pw, 32.0);
             if selected == row_index {
                 fill_round_rect(pixmap, rect.x, rect.y, rect.w, rect.h, 8.0, alpha_scale(rgba_u8(m3.secondary_container, 255), op));
@@ -7979,7 +8011,6 @@ pub(crate) fn draw_palette_page(
             panel_label(pixmap, fonts, &song.title, px + 58.0, row_y + 11.0, 10.2, m3.on_surface, 245, op, Some(pw - 150.0));
             panel_label(pixmap, fonts, "Open file ↗", px + pw - 78.0, row_y + 16.0, 9.0, m3.primary, 240, op, None);
             hitmap.push(rect, UiAction::PaletteOpenOffline(index));
-            row_index += 1;
             row_y += 35.0;
         }
     }
@@ -8064,6 +8095,9 @@ pub(crate) fn draw_aeri_page(
         for (position, item) in snapshot.up_next.iter().take(available).enumerate() {
             let ry = start_y + position as f32 * 35.0;
             let row = HitRect::new(px, ry, pw, 32.0);
+            // Register the broad row first. Hit testing is reverse-order, so
+            // the specific transport/queue buttons below remain clickable.
+            hitmap.push(row, UiAction::AeriQueueJump(item.index));
             panel_label(pixmap, fonts, &item.title, px + 5.0, ry + 11.0, 10.0, m3.on_surface, 245, op, Some(pw - 170.0));
             panel_label(pixmap, fonts, &item.artist, px + 5.0, ry + 24.0, 8.5, m3.on_surface_variant, 220, op, Some(pw - 170.0));
             let jump = HitRect::new(px + pw - 164.0, ry + 4.0, 32.0, 24.0);
@@ -8081,7 +8115,6 @@ pub(crate) fn draw_aeri_page(
             hitmap.push(up, UiAction::AeriQueueUp(position));
             hitmap.push(down, UiAction::AeriQueueDown(position));
             hitmap.push(play_next, UiAction::AeriQueuePlayNext(item.index));
-            hitmap.push(row, UiAction::AeriQueueJump(item.index));
         }
     }
     panel_label(pixmap, fonts, "Offline downloads: no Aeri remote search/play command; use Palette → Open file.", px, y + h - 12.0, 8.7, m3.on_surface_variant, 215, op, Some(pw));

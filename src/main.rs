@@ -488,6 +488,11 @@ fn activate_palette_selection(
         let song_index = index - web_count;
         if let Some(song) = ctx.palette_results.music.get(song_index) {
             let id = song.id.clone();
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.play_next {
+                ctx.palette_notice = capabilities.reason("enqueue").to_string();
+                return;
+            }
             ensure_aeri_client(client, ctx);
             let result = client
                 .as_ref()
@@ -535,8 +540,8 @@ fn activate_palette_music(
     };
     let id = song.id.clone();
     let capabilities = aeri_ws::AeriCapabilities::for_profile(&ctx.app_state.aeri_protocol_profile);
-    if mode != 0 && !capabilities.play_next {
-        ctx.palette_notice = capabilities.reason("play_next").to_string();
+    if !capabilities.play_next {
+        ctx.palette_notice = capabilities.reason("enqueue").to_string();
         return;
     }
     ensure_aeri_client(client, ctx);
@@ -650,10 +655,6 @@ fn refresh_prayer_schedule(ctx: &mut RuntimeContext) {
         ctx.app_state.prayer_tz_label.as_deref(),
     );
     ctx.prayer_schedule = calculate_prayer_schedule_for_region(&region);
-    let next_time = prayer::format_prayer_time(
-        &ctx.prayer_schedule.next_prayer_time,
-        ctx.app_state.clock_24h,
-    );
     ctx.next_prayer_summary = format_compact_idle_summary(
         ctx.app_state.prayer_enabled,
         &ctx.prayer_schedule.next_prayer_name,
@@ -983,6 +984,11 @@ fn handle_extended_action(
             set_aeri_notice(ctx, result, "Seek requested; waiting for Aeri's position snapshot.");
         }
         UiAction::AeriVolumeBar => {
+            let capabilities = aeri_capabilities(ctx);
+            if !capabilities.volume {
+                ctx.aeri_notice = capabilities.reason("volume").to_string();
+                return;
+            }
             let rect = hitmap.vol_bar;
             if rect.w <= 0.0 {
                 return;
@@ -1481,6 +1487,10 @@ fn main() {
     let initial_prayer = calculate_prayer_schedule_for_region(&init_region);
 
     let mut ctx = RuntimeContext::new(initial_state, initial_prayer, region_options);
+    let initial_tab = ctx.first_enabled_island_tab();
+    if initial_tab != ctx.active_tab {
+        ctx.set_active_tab(initial_tab);
+    }
     let cover_cache = CoverCache::new();
     let search_manager = PaletteSearchManager::new();
     let mut aeri_client = if ctx.app_state.aeri_enabled {
