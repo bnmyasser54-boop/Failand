@@ -1,0 +1,8 @@
+/target
+/dist
+/pkg-deb
+/rpmbuild
+/.ci-vendor
+/ci-logs
+*.lock.bak
+/.cargo

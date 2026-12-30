@@ -21,15 +21,15 @@ if [ -f "$HOME/.cargo/env" ]; then
     . "$HOME/.cargo/env"
 fi
 
-echo "==> [1/4] Mem-build binary rilis Arwiland..."
+echo "==> [1/4] Mem-build binary rilis Failand..."
 if command -v cargo >/dev/null 2>&1; then
     cargo build --release
-elif [ -f "target/release/arwiland" ]; then
-    echo "    (cargo tidak ditemukan di PATH, menggunakan binary target/release/arwiland yang sudah ada)"
-elif [ -f "dist/Arwiland/arwiland" ]; then
-    echo "    (cargo tidak ditemukan di PATH, menggunakan binary dist/Arwiland/arwiland yang sudah ada)"
+elif [ -f "target/release/failand" ]; then
+    echo "    (cargo tidak ditemukan di PATH, menggunakan binary target/release/failand yang sudah ada)"
+elif [ -f "dist/Failand/failand" ]; then
+    echo "    (cargo tidak ditemukan di PATH, menggunakan binary dist/Failand/failand yang sudah ada)"
     mkdir -p target/release
-    cp -f dist/Arwiland/arwiland target/release/arwiland
+    cp -f dist/Failand/failand target/release/failand
 else
     echo "Error: 'cargo' (Rust) tidak ditemukan dan binary belum tersedia." >&2
     exit 1
@@ -39,44 +39,44 @@ APP_BIN_DIR="$HOME/.local/bin"
 APP_DESKTOP_DIR="$HOME/.local/share/applications"
 APP_AUTOSTART_DIR="$HOME/.config/autostart"
 APP_ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
-DIST_DIR="$(pwd)/dist/Arwiland"
+DIST_DIR="$(pwd)/dist/Failand"
 
 echo "==> [2/4] Menyiapkan paket aplikasi di $DIST_DIR..."
 mkdir -p "$DIST_DIR"
-cp -f target/release/arwiland "$DIST_DIR/arwiland"
-chmod +x "$DIST_DIR/arwiland"
-cp -f assets/arwiland.svg "$DIST_DIR/arwiland.svg"
+cp -f target/release/failand "$DIST_DIR/failand"
+chmod +x "$DIST_DIR/failand"
+cp -f assets/failand.svg "$DIST_DIR/failand.svg"
 
-cat > "$DIST_DIR/Arwiland.desktop" <<EOF
+cat > "$DIST_DIR/Failand.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Arwiland
+Name=Failand
 GenericName=Dynamic Island & Living Notch
 Comment=Dynamic Island, Living Notch, Lirik Real-Time, Jadwal Sholat & Pusat Notifikasi untuk Linux
-Exec=env MALLOC_ARENA_MAX=2 $APP_BIN_DIR/arwiland
-Icon=arwiland
+Exec=env MALLOC_ARENA_MAX=2 $APP_BIN_DIR/failand
+Icon=failand
 Terminal=false
 Categories=Utility;GTK;DesktopSettings;
 Keywords=notch;island;dynamic;lyrics;notifications;sholat;volume;
 StartupNotify=false
-StartupWMClass=arwiland
+StartupWMClass=failand
 EOF
-chmod +x "$DIST_DIR/Arwiland.desktop"
+chmod +x "$DIST_DIR/Failand.desktop"
 
 echo "==> [3/4] Menginstal binary & ikon ke sistem pengguna (~/.local)..."
 mkdir -p "$APP_BIN_DIR" "$APP_DESKTOP_DIR" "$APP_AUTOSTART_DIR" "$APP_ICON_DIR"
 
 # Hentikan proses lama jika sedang berjalan agar file binary tidak terkunci (Text file busy)
-pkill -x arwiland 2>/dev/null || true
+pkill -x failand 2>/dev/null || true
 sleep 0.2
 
-cp -f target/release/arwiland "$APP_BIN_DIR/arwiland"
-chmod +x "$APP_BIN_DIR/arwiland"
-cp -f assets/arwiland.svg "$APP_ICON_DIR/arwiland.svg"
-cp -f "$DIST_DIR/Arwiland.desktop" "$APP_DESKTOP_DIR/arwiland.desktop"
-sed "s|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 $APP_BIN_DIR/arwiland --autostart|" "$DIST_DIR/Arwiland.desktop" > "$APP_AUTOSTART_DIR/arwiland.desktop"
-printf 'X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=4\n' >> "$APP_AUTOSTART_DIR/arwiland.desktop"
+cp -f target/release/failand "$APP_BIN_DIR/failand"
+chmod +x "$APP_BIN_DIR/failand"
+cp -f assets/failand.svg "$APP_ICON_DIR/failand.svg"
+cp -f "$DIST_DIR/Failand.desktop" "$APP_DESKTOP_DIR/failand.desktop"
+sed "s|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 $APP_BIN_DIR/failand --autostart|" "$DIST_DIR/Failand.desktop" > "$APP_AUTOSTART_DIR/failand.desktop"
+printf 'X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=4\n' >> "$APP_AUTOSTART_DIR/failand.desktop"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APP_DESKTOP_DIR" 2>/dev/null || true
@@ -86,7 +86,7 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
 fi
 
 # Pasang helper ekstensi GNOME Shell (opsional) agar deteksi window maximize native Wayland bekerja di GNOME
-GNOME_EXT_UUID="arwiland-window-watcher@arwiland.id"
+GNOME_EXT_UUID="failand-window-watcher@failand.id"
 GNOME_EXT_SRC="$(pwd)/assets/gnome-extension/$GNOME_EXT_UUID"
 GNOME_EXT_STATUS=""
 if [ -d "$GNOME_EXT_SRC" ] && command -v gnome-shell >/dev/null 2>&1; then
@@ -122,18 +122,18 @@ if [ -d "$GNOME_EXT_SRC" ] && command -v gnome-shell >/dev/null 2>&1; then
     fi
 fi
 
-echo "==> [4/4] Menjalankan Arwiland di background..."
+echo "==> [4/4] Menjalankan Failand di background..."
 if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
-    nohup env MALLOC_ARENA_MAX=2 "$APP_BIN_DIR/arwiland" >/dev/null 2>&1 </dev/null &
+    nohup env MALLOC_ARENA_MAX=2 "$APP_BIN_DIR/failand" >/dev/null 2>&1 </dev/null &
     disown 2>/dev/null || true
     sleep 0.3
 fi
 
-echo "==> Selesai! Aplikasi Arwiland berhasil terinstal dan sedang berjalan di background:"
-echo "    • Binary Sistem : $APP_BIN_DIR/arwiland"
-echo "    • Menu Aplikasi : $APP_DESKTOP_DIR/arwiland.desktop"
-echo "    • Autostart     : $APP_AUTOSTART_DIR/arwiland.desktop"
-echo "    • Ikon Aplikasi : $APP_ICON_DIR/arwiland.svg"
+echo "==> Selesai! Aplikasi Failand berhasil terinstal dan sedang berjalan di background:"
+echo "    • Binary Sistem : $APP_BIN_DIR/failand"
+echo "    • Menu Aplikasi : $APP_DESKTOP_DIR/failand.desktop"
+echo "    • Autostart     : $APP_AUTOSTART_DIR/failand.desktop"
+echo "    • Ikon Aplikasi : $APP_ICON_DIR/failand.svg"
 echo "    • Paket Portable: $DIST_DIR/"
 if [ -n "$GNOME_EXT_STATUS" ]; then
     echo "    • GNOME Watcher : $GNOME_EXT_STATUS"

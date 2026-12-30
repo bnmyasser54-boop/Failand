@@ -1,0 +1,313 @@
+name: Build & Release Failand (Linux & Windows)
+
+on:
+  push:
+    branches: ["main", "arena/**"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_NAME: Failand
+  APP_VERSION: 1.0.0
+
+jobs:
+  # ===========================================================================
+  # 1. LINUX NATIVE BUILD (.deb, .rpm, .tar.gz)
+  # ===========================================================================
+  build-linux:
+    name: Build Linux (.deb / .rpm / Portable)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm dpkg-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: Run test suite
+        run: cargo test --release || cargo test
+
+      - name: Build Linux release binary
+        run: cargo build --release
+
+      - name: Package Linux (.deb, .rpm, portable .tar.gz)
+        run: |
+          set -e
+          # --- 1. Portable tar.gz ---
+          mkdir -p dist-linux/Failand/assets
+          cp target/release/failand dist-linux/Failand/
+          cp assets/failand.svg dist-linux/Failand/
+          cp -r assets/gnome-extension dist-linux/Failand/assets/
+          cp install.sh run.sh uninstall.sh dist-linux/Failand/
+          chmod +x dist-linux/Failand/failand dist-linux/Failand/install.sh dist-linux/Failand/run.sh dist-linux/Failand/uninstall.sh
+          tar -czf Failand-Linux-x86_64-Portable.tar.gz -C dist-linux Failand
+
+          # --- 2. Debian / Ubuntu (.deb) ---
+          mkdir -p pkg-deb/DEBIAN pkg-deb/usr/bin pkg-deb/usr/share/applications \
+                   pkg-deb/usr/share/icons/hicolor/scalable/apps pkg-deb/etc/xdg/autostart
+          cp target/release/failand pkg-deb/usr/bin/failand
+          chmod 755 pkg-deb/usr/bin/failand
+          cp assets/failand.svg pkg-deb/usr/share/icons/hicolor/scalable/apps/failand.svg
+          sed 's|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 /usr/bin/failand|' assets/failand.desktop > pkg-deb/usr/share/applications/failand.desktop
+          sed 's|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 /usr/bin/failand --autostart|' assets/failand.desktop > pkg-deb/etc/xdg/autostart/failand.desktop
+          printf 'X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=4\n' >> pkg-deb/etc/xdg/autostart/failand.desktop
+          cat << 'EOF' > pkg-deb/DEBIAN/control
+          Package: failand
+          Version: 1.0.0
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Depends: libc6, curl
+          Maintainer: Failand <noreply@github.com>
+          Description: Failand - Ultra-Lightweight Dynamic Island & Living Horizon
+           Dynamic Island & Living Notch with a live Dawn/Dusk sky, Horizon volume
+           and brightness gestures, Media Player, Live Weather, Word-Synced Lyrics,
+           System Telemetry, Notifications, Focus Timer, To-Do, File Shelf, Prayer Times.
+          EOF
+          dpkg-deb --build pkg-deb Failand-Linux-amd64.deb
+
+          # --- 3. Fedora / RHEL / openSUSE (.rpm) ---
+          RPM_TOP="$(pwd)/rpmbuild"
+          mkdir -p "$RPM_TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cat << EOF > "$RPM_TOP/SPECS/failand.spec"
+          Name:           failand
+          Version:        1.0.0
+          Release:        1
+          Summary:        Failand - Ultra-Lightweight Dynamic Island & Living Horizon
+          License:        MIT
+          BuildArch:      x86_64
+          AutoReqProv:    no
+          Requires:       glibc, curl
+
+          %description
+          Dynamic Island & Living Notch with a live Dawn/Dusk sky, Horizon volume
+          and brightness gestures, Media Player, Live Weather, Word-Synced Lyrics,
+          System Telemetry, Notifications, Focus Timer, To-Do, File Shelf, Prayer Times.
+
+          %install
+          mkdir -p %{buildroot}/usr/bin %{buildroot}/usr/share/applications \
+                   %{buildroot}/usr/share/icons/hicolor/scalable/apps %{buildroot}/etc/xdg/autostart
+          install -m 755 "$(pwd)/target/release/failand" %{buildroot}/usr/bin/failand
+          install -m 644 "$(pwd)/assets/failand.svg" %{buildroot}/usr/share/icons/hicolor/scalable/apps/failand.svg
+          install -m 644 "$(pwd)/pkg-deb/usr/share/applications/failand.desktop" %{buildroot}/usr/share/applications/failand.desktop
+          install -m 644 "$(pwd)/pkg-deb/etc/xdg/autostart/failand.desktop" %{buildroot}/etc/xdg/autostart/failand.desktop
+
+          %files
+          /usr/bin/failand
+          /usr/share/applications/failand.desktop
+          /usr/share/icons/hicolor/scalable/apps/failand.svg
+          /etc/xdg/autostart/failand.desktop
+          EOF
+          rpmbuild --define "_topdir $RPM_TOP" -bb "$RPM_TOP/SPECS/failand.spec"
+          cp "$RPM_TOP"/RPMS/x86_64/*.rpm Failand-Linux-x86_64.rpm
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Failand-Linux
+          path: |
+            Failand-Linux-amd64.deb
+            Failand-Linux-x86_64.rpm
+            Failand-Linux-x86_64-Portable.tar.gz
+
+  # ===========================================================================
+  # 2. WINDOWS 10/11 NATIVE BUILD (.exe & Setup.exe)
+  # ===========================================================================
+  build-windows:
+    name: Build Windows 10/11 (.exe & Setup.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build standalone native Windows executable
+        run: cargo build --release
+
+      - name: Package portable .zip & NSIS Setup.exe
+        shell: pwsh
+        run: |
+          Get-Item target\release\failand.exe | Select-Object Name, Length
+
+          Copy-Item target\release\failand.exe Failand-Windows-x64.exe
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item target\release\failand.exe dist-win\failand.exe
+          if (Test-Path README.md) { Copy-Item README.md dist-win\README.md }
+          Compress-Archive -Path dist-win\* -DestinationPath Failand-Windows-x64-Portable.zip -Force
+
+          $nsis = @'
+          !include "MUI2.nsh"
+          Name "Failand v1.0.0"
+          OutFile "Failand-Windows-x64-Setup.exe"
+          InstallDir "$LOCALAPPDATA\Programs\Failand"
+          RequestExecutionLevel user
+
+          !define MUI_ICON "assets\failand.ico"
+          !define MUI_UNICON "assets\failand.ico"
+          !define MUI_ABORTWARNING
+          !define MUI_FINISHPAGE_RUN "$INSTDIR\failand.exe"
+          !define MUI_FINISHPAGE_RUN_TEXT "Launch Failand now"
+
+          !insertmacro MUI_PAGE_WELCOME
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+
+          !insertmacro MUI_LANGUAGE "English"
+
+          VIProductVersion "1.0.0.0"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "Failand"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "Failand"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "Failand - Dynamic Island & Living Horizon Installer"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Copyright (c) Failand"
+          VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "1.0.0"
+
+          Section "Install"
+            SetOutPath "$INSTDIR"
+            File "target\release\failand.exe"
+            CreateDirectory "$SMPROGRAMS\Failand"
+            CreateShortCut "$SMPROGRAMS\Failand\Failand.lnk" "$INSTDIR\failand.exe" "" "$INSTDIR\failand.exe" 0
+            CreateShortCut "$DESKTOP\Failand.lnk" "$INSTDIR\failand.exe" "" "$INSTDIR\failand.exe" 0
+            WriteUninstaller "$INSTDIR\Uninstall.exe"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Failand" "DisplayName" "Failand - Dynamic Island & Living Horizon"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Failand" "DisplayIcon" "$INSTDIR\failand.exe,0"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Failand" "Publisher" "Failand"
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Failand" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+            WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Failand" "DisplayVersion" "1.0.0"
+          SectionEnd
+
+          Section "Uninstall"
+            nsExec::ExecToStack 'taskkill /F /IM failand.exe'
+            Delete "$INSTDIR\failand.exe"
+            Delete "$INSTDIR\Uninstall.exe"
+            RMDir "$INSTDIR"
+            Delete "$SMPROGRAMS\Failand\Failand.lnk"
+            RMDir "$SMPROGRAMS\Failand"
+            Delete "$DESKTOP\Failand.lnk"
+            DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Failand"
+            DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Failand"
+          SectionEnd
+          '@
+          Set-Content -Path installer.nsi -Value $nsis -Encoding UTF8
+
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $env:Path += ";C:\Program Files (x86)\NSIS"
+            $makensis = Get-Command makensis -ErrorAction SilentlyContinue
+          }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $env:Path += ";C:\Program Files (x86)\NSIS"
+          }
+          makensis installer.nsi
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Failand-Windows
+          path: |
+            Failand-Windows-x64.exe
+            Failand-Windows-x64-Portable.zip
+            Failand-Windows-x64-Setup.exe
+
+  # ===========================================================================
+  # 3. AUTO-PUBLISH TO GITHUB RELEASES
+  # ===========================================================================
+  release:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify release assets
+        run: ls -lh release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v1.0.0' }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Failand {0} — Linux & Windows 10/11', github.ref_name) || 'Failand v1.0.0 — Living Horizon Dynamic Island' }}
+          body: |
+            ## Failand v1.0.0 — Living Horizon
+
+            Failand is a reimagined Dynamic Island & Living Notch: a native, ultra-lightweight
+            overlay with a living sky that changes with the sun, gesture-driven system control
+            and the full media / lyrics / weather / prayer / focus suite.
+
+            ### New in Failand
+
+            - **Horizon tab** — a live Dawn / Dusk / Night sky shader rendered into the island
+              silhouette, with a sunrise-to-sunset day arc, moon phase, daily pulse ring and
+              sunrise / sunset times calculated from your city.
+            - **Horizon Sense gestures** — wide horizon bars to drag system volume and brightness
+              directly from the island (with live percentage and Mute state).
+            - **Daily Pulse** — a circadian score blending weather quality, day length and moon
+              phase, plus a completed-day streak counter.
+            - **Living compact bar** — the compact island now carries a mini sky strip, a live
+              sun/moon glyph and a pulse line (`DUSK • 27° • 3 open`).
+            - **Reimagined identity** — new Failand app icon, settings brand, desktop entry and
+              freedesktop / GNOME integration.
+            - **Keeps everything you loved** — dynamic media player, 13 lyrics providers with
+              word-synced karaoke, Pixel-style weather, M3 Expressive telemetry, notification
+              center, focus timer, to-do list, file shelf, prayer times, Idle Eyes and the
+              Classic / Material 3 / M3 Glass themes.
+
+            ### Downloads
+
+            | Platform | Package | Installation |
+            | :--- | :--- | :--- |
+            | **Windows 10 / 11 (Installer)** | `Failand-Windows-x64-Setup.exe` | Run the installer and follow the wizard. |
+            | **Windows 10 / 11 (Portable)** | `Failand-Windows-x64-Portable.zip` / `Failand-Windows-x64.exe` | Extract and launch `failand.exe` directly. |
+            | **Linux (Ubuntu / Debian / Mint)** | `Failand-Linux-amd64.deb` | `sudo apt install ./Failand-Linux-amd64.deb` |
+            | **Linux (Fedora / RHEL / openSUSE)** | `Failand-Linux-x86_64.rpm` | `sudo dnf install ./Failand-Linux-x86_64.rpm` |
+            | **Linux (Portable)** | `Failand-Linux-x86_64-Portable.tar.gz` | Extract and run `./run.sh`, or `./install.sh`. |
+          draft: false
+          prerelease: false
+          make_latest: "true"
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/Failand-Linux-amd64.deb
+            release-assets/Failand-Linux-x86_64.rpm
+            release-assets/Failand-Linux-x86_64-Portable.tar.gz
+            release-assets/Failand-Windows-x64-Setup.exe
+            release-assets/Failand-Windows-x64-Portable.zip
+            release-assets/Failand-Windows-x64.exe

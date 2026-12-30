@@ -51,14 +51,14 @@ pub fn is_autostart_launch() -> bool {
 fn lock_file_path() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
         if !dir.is_empty() {
-            return PathBuf::from(dir).join("arwiland.lock");
+            return PathBuf::from(dir).join("failand.lock");
         }
     }
     let uid = unsafe { libc::geteuid() };
-    PathBuf::from(format!("/tmp/arwiland-{}.lock", uid))
+    PathBuf::from(format!("/tmp/failand-{}.lock", uid))
 }
 
-/// Ensures only one Arwiland instance runs per user session on Linux.
+/// Ensures only one Failand instance runs per user session on Linux.
 /// - On `--autostart`: exits cleanly if another instance is already active.
 /// - On interactive launch (e.g. clicking app launcher): cleanly replaces any stuck/old instance.
 pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
@@ -200,7 +200,7 @@ struct WaylandMaxProbe {
     is_gnome: bool,
     dbus_conn: Option<zbus::blocking::Connection>,
     dbus_retry_after: Instant,
-    arwiland_ext_retry_after: Instant,
+    failand_ext_retry_after: Instant,
     win_calls_retry_after: Instant,
     tried_auto_enable_ext: bool,
 }
@@ -217,7 +217,7 @@ impl WaylandMaxProbe {
             is_gnome: is_gnome_desktop(),
             dbus_conn: None,
             dbus_retry_after: now,
-            arwiland_ext_retry_after: now,
+            failand_ext_retry_after: now,
             win_calls_retry_after: now,
             tried_auto_enable_ext: false,
         }
@@ -248,8 +248,8 @@ impl WaylandMaxProbe {
                 }
             }
             if let Some(ref conn) = self.dbus_conn {
-                if now >= self.arwiland_ext_retry_after {
-                    match query_gnome_arwiland_watcher(conn) {
+                if now >= self.failand_ext_retry_after {
+                    match query_gnome_failand_watcher(conn) {
                         Some(v) => return Some(v),
                         None => {
                             // If our companion GNOME extension was freshly installed (state == INITIALIZED)
@@ -259,11 +259,11 @@ impl WaylandMaxProbe {
                                 && try_enable_initialized_gnome_watcher(conn)
                             {
                                 self.tried_auto_enable_ext = true;
-                                if let Some(v) = query_gnome_arwiland_watcher(conn) {
+                                if let Some(v) = query_gnome_failand_watcher(conn) {
                                     return Some(v);
                                 }
                             }
-                            self.arwiland_ext_retry_after = now + Duration::from_secs(5);
+                            self.failand_ext_retry_after = now + Duration::from_secs(5);
                         }
                     }
                 }
@@ -1120,14 +1120,14 @@ fn set_ewmh_overlay_hints(conn: &RustConnection, win: u32) {
         win,
         AtomEnum::WM_CLASS,
         AtomEnum::STRING,
-        b"arwiland\0Arwiland\0",
+        b"failand\0Failand\0",
     );
     let _ = conn.change_property8(
         PropMode::REPLACE,
         win,
         AtomEnum::WM_NAME,
         AtomEnum::STRING,
-        b"Arwiland",
+        b"Failand",
     );
 
     if let (Some(wm_type), Some(dock)) = (
@@ -1177,12 +1177,12 @@ fn set_ewmh_overlay_hints(conn: &RustConnection, win: u32) {
     }
 }
 
-fn query_gnome_arwiland_watcher(conn: &zbus::blocking::Connection) -> Option<bool> {
+fn query_gnome_failand_watcher(conn: &zbus::blocking::Connection) -> Option<bool> {
     let reply = conn
         .call_method(
-            Some("org.arwiland.WindowWatcher"),
-            "/org/arwiland/WindowWatcher",
-            Some("org.arwiland.WindowWatcher"),
+            Some("org.failand.WindowWatcher"),
+            "/org/failand/WindowWatcher",
+            Some("org.failand.WindowWatcher"),
             "IsMaximized",
             &(),
         )
@@ -1191,7 +1191,7 @@ fn query_gnome_arwiland_watcher(conn: &zbus::blocking::Connection) -> Option<boo
 }
 
 fn try_enable_initialized_gnome_watcher(conn: &zbus::blocking::Connection) -> bool {
-    const UUID: &str = "arwiland-window-watcher@arwiland.id";
+    const UUID: &str = "failand-window-watcher@failand.id";
     let Ok(reply) = conn.call_method(
         Some("org.gnome.Shell"),
         "/org/gnome/Shell",

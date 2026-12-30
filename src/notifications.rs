@@ -56,7 +56,7 @@ impl IslandNotification {
             || app_lower.contains("prayer")
             || app_lower.contains("pomodoro")
             || app_lower.contains("focus")
-            || app_lower.contains("arwiland")
+            || app_lower.contains("failand")
         {
             (0.06, 0.73, 0.51) // Emerald
         } else {
@@ -1325,7 +1325,7 @@ fn write_gsettings_bool(schema: &str, key: &str, value: bool) {
 }
 
 /// Manages OS system notification banner suppression so incoming notifications appear
-/// exclusively inside Arwiland's Dynamic Island without duplicate OS popups.
+/// exclusively inside Failand's Dynamic Island without duplicate OS popups.
 /// Automatically restores OS notification banners when dropped (clean exit) or disabled.
 pub struct SystemBannerSuppressor {
     #[cfg(target_os = "linux")]
@@ -1447,7 +1447,7 @@ impl SystemBannerSuppressor {
                                     "/org/freedesktop/Notifications",
                                     Some("org.freedesktop.Notifications"),
                                     "Inhibit",
-                                    &("Arwiland", "Notifications focused in Arwiland", hints),
+                                    &("Failand", "Notifications focused in Failand", hints),
                                 ) {
                                     if let Ok(cookie) = reply.body().deserialize::<u32>() {
                                         self.kde_inhibit = Some((conn, cookie));

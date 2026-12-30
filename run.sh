@@ -16,39 +16,39 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export MALLOC_ARENA_MAX=2
 
 # Hentikan instance lama jika masih berjalan agar versi terbaru langsung aktif
-pkill -x arwiland 2>/dev/null || true
+pkill -x failand 2>/dev/null || true
 sleep 0.15
 
 # Sinkronkan paket aplikasi desktop ke ~/.local agar muncul di App Launcher / Menu Aplikasi
-if [ -f "./target/release/arwiland" ]; then
+if [ -f "./target/release/failand" ]; then
     mkdir -p "$HOME/.local/bin" \
              "$HOME/.local/share/applications" \
              "$HOME/.config/autostart" \
              "$HOME/.local/share/icons/hicolor/scalable/apps" 2>/dev/null || true
-    cp -f "./target/release/arwiland" "$HOME/.local/bin/arwiland" 2>/dev/null || true
-    chmod +x "$HOME/.local/bin/arwiland" 2>/dev/null || true
-    if [ -f "./assets/arwiland.svg" ]; then
-        cp -f "./assets/arwiland.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/arwiland.svg" 2>/dev/null || true
+    cp -f "./target/release/failand" "$HOME/.local/bin/failand" 2>/dev/null || true
+    chmod +x "$HOME/.local/bin/failand" 2>/dev/null || true
+    if [ -f "./assets/failand.svg" ]; then
+        cp -f "./assets/failand.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/failand.svg" 2>/dev/null || true
     fi
-    if [ -f "./assets/arwiland.desktop" ]; then
-        sed "s|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 $HOME/.local/bin/arwiland|" "./assets/arwiland.desktop" > "$HOME/.local/share/applications/arwiland.desktop" 2>/dev/null || true
-        if [ -f "$HOME/.config/autostart/arwiland.desktop" ]; then
-            sed "s|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 $HOME/.local/bin/arwiland --autostart|" "$HOME/.local/share/applications/arwiland.desktop" > "$HOME/.config/autostart/arwiland.desktop" 2>/dev/null || true
-            printf 'X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=4\n' >> "$HOME/.config/autostart/arwiland.desktop" 2>/dev/null || true
+    if [ -f "./assets/failand.desktop" ]; then
+        sed "s|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 $HOME/.local/bin/failand|" "./assets/failand.desktop" > "$HOME/.local/share/applications/failand.desktop" 2>/dev/null || true
+        if [ -f "$HOME/.config/autostart/failand.desktop" ]; then
+            sed "s|^Exec=.*|Exec=env MALLOC_ARENA_MAX=2 $HOME/.local/bin/failand --autostart|" "$HOME/.local/share/applications/failand.desktop" > "$HOME/.config/autostart/failand.desktop" 2>/dev/null || true
+            printf 'X-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=4\n' >> "$HOME/.config/autostart/failand.desktop" 2>/dev/null || true
         fi
     fi
-    BIN="./target/release/arwiland"
-elif [ -f "./target/debug/arwiland" ]; then
-    BIN="./target/debug/arwiland"
-elif [ -f "$HOME/.local/bin/arwiland" ]; then
-    BIN="$HOME/.local/bin/arwiland"
+    BIN="./target/release/failand"
+elif [ -f "./target/debug/failand" ]; then
+    BIN="./target/debug/failand"
+elif [ -f "$HOME/.local/bin/failand" ]; then
+    BIN="$HOME/.local/bin/failand"
 else
     cargo build --release
-    BIN="./target/release/arwiland"
+    BIN="./target/release/failand"
 fi
 
 # Pastikan helper ekstensi GNOME Shell terpasang & aktif pada sesi GNOME Wayland
-GNOME_EXT_UUID="arwiland-window-watcher@arwiland.id"
+GNOME_EXT_UUID="failand-window-watcher@failand.id"
 GNOME_EXT_SRC="./assets/gnome-extension/$GNOME_EXT_UUID"
 if [ -d "$GNOME_EXT_SRC" ] && command -v gnome-shell >/dev/null 2>&1; then
     GNOME_EXT_DST="$HOME/.local/share/gnome-shell/extensions/$GNOME_EXT_UUID"
@@ -75,5 +75,5 @@ else
     nohup "$BIN" "$@" >/dev/null 2>&1 </dev/null &
     disown 2>/dev/null || true
     sleep 0.25
-    echo "Arwiland sudah berjalan di background (aman menutup terminal)."
+    echo "Failand sudah berjalan di background (aman menutup terminal)."
 fi

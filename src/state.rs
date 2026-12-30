@@ -149,8 +149,8 @@ pub fn display_todo_text(text: &str, en: bool) -> &str {
     match text {
         "Fokus kerja 2 sesi Pomodoro" => "Focus for 2 Pomodoro sessions",
         "Minum 8 gelas air putih hari ini" => "Drink 8 glasses of water today",
-        "Coba fitur Notifikasi & Media di Arwiland" => {
-            "Try Notifications & Media features in Arwiland"
+        "Jelajahi Failand Horizon & Media" => {
+            "Explore Failand Horizon & Media"
         }
         other => other,
     }
@@ -572,6 +572,17 @@ pub struct AppState {
     pub idle_eyes_enabled: bool,
     #[serde(default = "default_true")]
     pub shrink_on_maximize: bool,
+    /// Failand: living sky shader behind the Horizon card + compact bar
+    #[serde(default = "default_true")]
+    pub sky_shader: bool,
+    /// Failand: sticky-centre gesture bars in the Horizon tab
+    #[serde(default = "default_true")]
+    pub horizon_gesture: bool,
+    /// Failand: daily todo streak (consecutive active days)
+    #[serde(default)]
+    pub streak_days: u32,
+    #[serde(default)]
+    pub streak_last_day: String,
 }
 
 impl Default for AppState {
@@ -591,7 +602,7 @@ impl Default for AppState {
                 },
                 TodoItem {
                     id: 3,
-                    text: "Coba fitur Notifikasi & Media di Arwiland".to_string(),
+                    text: "Jelajahi Failand Horizon & Media".to_string(),
                     completed: true,
                 },
             ],
@@ -636,11 +647,44 @@ impl Default for AppState {
             prayer_enabled: true,
             idle_eyes_enabled: true,
             shrink_on_maximize: true,
+            sky_shader: true,
+            horizon_gesture: true,
+            streak_days: 0,
+            streak_last_day: String::new(),
         }
     }
 }
 
 impl AppState {
+    /// Updates and returns the consecutive-day streak. Any completed todo today
+    /// advances the streak once per calendar day; a missed day resets it to 0.
+    pub fn refresh_daily_streak(&mut self) -> u32 {
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let done_today = self.todos.iter().any(|t| t.completed);
+        if self.streak_last_day == today {
+            return self.streak_days;
+        }
+        if done_today {
+            let yesterday = (chrono::Local::now() - chrono::Duration::days(1))
+                .format("%Y-%m-%d")
+                .to_string();
+            if self.streak_last_day == yesterday {
+                self.streak_days = self.streak_days.saturating_add(1);
+            } else {
+                self.streak_days = 1;
+            }
+            self.streak_last_day = today;
+        } else {
+            let yesterday = (chrono::Local::now() - chrono::Duration::days(1))
+                .format("%Y-%m-%d")
+                .to_string();
+            if self.streak_last_day != yesterday {
+                self.streak_days = 0;
+            }
+        }
+        self.streak_days
+    }
+
     pub fn resolved_theme(&self) -> UiTheme {
         UiTheme::from_str(&self.ui_theme)
     }
@@ -654,9 +698,9 @@ impl AppState {
         let base_dir = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
 
         #[cfg(target_os = "windows")]
-        let dir = PathBuf::from(base_dir).join("arwiland");
+        let dir = PathBuf::from(base_dir).join("failand");
         #[cfg(not(target_os = "windows"))]
-        let dir = PathBuf::from(base_dir).join(".config").join("arwiland");
+        let dir = PathBuf::from(base_dir).join(".config").join("failand");
 
         let _ = fs::create_dir_all(&dir);
         dir.join("state.json")
@@ -703,7 +747,7 @@ impl AppState {
                         && (autostart_desktop_path().exists()
                             || win_registry_autostart_value().is_none())
                     {
-                        // Migrate legacy Startup\Arwiland.cmd to clean HKCU\...\Run registry entry
+                        // Migrate legacy Startup\Failand.cmd to clean HKCU\...\Run registry entry
                         let _ = set_autostart_enabled(true);
                     }
                     #[cfg(target_os = "linux")]
@@ -742,7 +786,7 @@ pub fn autostart_desktop_path() -> PathBuf {
             .join("Start Menu")
             .join("Programs")
             .join("Startup")
-            .join("Arwiland.cmd")
+            .join("Failand.cmd")
     }
     #[cfg(target_os = "macos")]
     {
@@ -750,7 +794,7 @@ pub fn autostart_desktop_path() -> PathBuf {
         PathBuf::from(home)
             .join("Library")
             .join("LaunchAgents")
-            .join("id.arwiland.DynamicIsland.plist")
+            .join("id.failand.DynamicIsland.plist")
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
@@ -758,7 +802,7 @@ pub fn autostart_desktop_path() -> PathBuf {
         PathBuf::from(home)
             .join(".config")
             .join("autostart")
-            .join("arwiland.desktop")
+            .join("failand.desktop")
     }
 }
 
@@ -799,7 +843,7 @@ fn win_registry_autostart_value() -> Option<String> {
         let mut byte_len = (buf.len() * 2) as u32;
         let ok = RegQueryValueExW(
             hkey,
-            w!("Arwiland"),
+            w!("Failand"),
             None,
             Some(&mut val_type),
             Some(buf.as_mut_ptr() as *mut u8),
@@ -852,7 +896,7 @@ fn win_set_registry_autostart(enabled: bool, exec_cmd: &str) -> bool {
             let wide: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
             let bytes =
                 std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
-            let ok = RegSetValueExW(hkey, w!("Arwiland"), 0, REG_SZ, Some(bytes)).is_ok();
+            let ok = RegSetValueExW(hkey, w!("Failand"), 0, REG_SZ, Some(bytes)).is_ok();
             let _ = RegCloseKey(hkey);
             ok
         } else {
@@ -866,7 +910,7 @@ fn win_set_registry_autostart(enabled: bool, exec_cmd: &str) -> bool {
             )
             .is_ok()
             {
-                let _ = RegDeleteValueW(hkey, w!("Arwiland"));
+                let _ = RegDeleteValueW(hkey, w!("Failand"));
                 let _ = RegCloseKey(hkey);
             }
             true
@@ -889,20 +933,20 @@ pub fn resolve_startup_exec_command() -> String {
         let local_bin = PathBuf::from(home)
             .join(".local")
             .join("bin")
-            .join("arwiland");
+            .join("failand");
         if local_bin.exists() {
             return format_path(&local_bin);
         }
         if let Ok(exe) = std::env::current_exe() {
             return format_path(&exe);
         }
-        "env MALLOC_ARENA_MAX=2 arwiland".to_string()
+        "env MALLOC_ARENA_MAX=2 failand".to_string()
     }
     #[cfg(not(target_os = "linux"))]
     {
         std::env::current_exe()
             .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|_| "arwiland".to_string())
+            .unwrap_or_else(|_| "failand".to_string())
     }
 }
 
@@ -914,13 +958,13 @@ pub fn set_autostart_enabled(enabled: bool) -> bool {
         if enabled {
             let exec_cmd = resolve_startup_exec_command();
             if win_set_registry_autostart(true, &exec_cmd) {
-                // Remove legacy Startup\Arwiland.cmd so Windows doesn't launch twice or flash cmd.exe
+                // Remove legacy Startup\Failand.cmd so Windows doesn't launch twice or flash cmd.exe
                 if autostart_path.exists() {
                     let _ = fs::remove_file(&autostart_path);
                 }
                 return true;
             }
-            // Fallback to Startup\Arwiland.cmd only if HKCU\...\Run write was blocked by policy
+            // Fallback to Startup\Failand.cmd only if HKCU\...\Run write was blocked by policy
             if let Some(parent) = autostart_path.parent() {
                 let _ = fs::create_dir_all(parent);
             }
@@ -951,7 +995,7 @@ pub fn set_autostart_enabled(enabled: bool) -> bool {
              <plist version=\"1.0\">\n\
              <dict>\n\
                  <key>Label</key>\n\
-                 <string>id.arwiland.DynamicIsland</string>\n\
+                 <string>id.failand.DynamicIsland</string>\n\
                  <key>ProgramArguments</key>\n\
                  <array>\n\
                      <string>{}</string>\n\
@@ -968,15 +1012,15 @@ pub fn set_autostart_enabled(enabled: bool) -> bool {
             "[Desktop Entry]\n\
              Type=Application\n\
              Version=1.0\n\
-             Name=Arwiland\n\
+             Name=Failand\n\
              GenericName=Dynamic Island & Living Notch\n\
              Comment=Dynamic Island & Living Notch\n\
              Exec={} --autostart\n\
-             Icon=arwiland\n\
+             Icon=failand\n\
              Terminal=false\n\
              Categories=Utility;GTK;\n\
              StartupNotify=false\n\
-             StartupWMClass=arwiland\n\
+             StartupWMClass=failand\n\
              X-GNOME-Autostart-enabled=true\n\
              X-GNOME-Autostart-Delay=4\n",
             exec_cmd
@@ -1047,8 +1091,8 @@ mod tests {
             "Drink 8 glasses of water today"
         );
         assert_eq!(
-            display_todo_text("Coba fitur Notifikasi & Media di Arwiland", true),
-            "Try Notifications & Media features in Arwiland"
+            display_todo_text("Jelajahi Failand Horizon & Media", true),
+            "Explore Failand Horizon & Media"
         );
         assert_eq!(display_todo_text("Buy milk", true), "Buy milk");
 
@@ -1063,5 +1107,28 @@ mod tests {
             "Windows Security"
         );
         assert_eq!(display_notif_app_name("Prayer Times", false), "Jadwal Sholat");
+    }
+
+    #[test]
+    fn daily_streak_advances_and_resets() {
+        let mut st = AppState::default();
+        st.todos = vec![TodoItem { id: 1, text: "Ship Failand".into(), completed: true }];
+        st.streak_last_day.clear();
+        st.streak_days = 0;
+        let first = st.refresh_daily_streak();
+        assert_eq!(first, 1);
+        assert_eq!(st.refresh_daily_streak(), 1, "same day must not double count");
+        // A completed yesterday + completed today -> streak increments
+        let yesterday = (chrono::Local::now() - chrono::Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string();
+        st.streak_last_day = yesterday;
+        st.streak_days = 4;
+        assert_eq!(st.refresh_daily_streak(), 5);
+        // No completed todos + stale last day -> streak resets
+        st.todos = vec![TodoItem { id: 2, text: "Idle".into(), completed: false }];
+        st.streak_last_day = "2020-01-01".into();
+        st.streak_days = 9;
+        assert_eq!(st.refresh_daily_streak(), 0);
     }
 }

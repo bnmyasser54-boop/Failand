@@ -1,12 +1,15 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod album_art;
+mod dawn;
+mod horizon;
 mod idle_eyes;
 mod lyrics;
 mod mpris;
 mod notifications;
 mod prayer;
 mod runtime;
+mod sky;
 mod state;
 mod sysinfo;
 mod ui_classic;
@@ -336,6 +339,33 @@ fn submit_prayer_search(
     });
 }
 
+
+/// Failand: applies a horizon bar drag to system volume (which = 1) or
+/// display brightness (which = 2). Pointer x maps linearly to 0..100%.
+fn apply_horizon_bar(
+    ctx: &mut RuntimeContext,
+    which: u8,
+    rect: &ui_renderer::HitRect,
+    fx: f32,
+    now: Instant,
+) {
+    let pct = crate::horizon::horizon_bar_percent_at(rect, fx);
+    ctx.horizon_disp_value = pct as f64 / 50.0 - 1.0;
+    if which == 1 {
+        ctx.cur_volume_pct = pct;
+        ctx.disp_volume_pct = pct as f64;
+        ctx.cur_volume_muted = false;
+        ctx.last_vol_set_at = Some(now);
+        set_system_volume(pct);
+    } else {
+        let bpct = pct.clamp(1, 100);
+        ctx.cur_brightness_pct = bpct;
+        ctx.disp_brightness_pct = bpct as f64;
+        ctx.last_bright_set_at = Some(now);
+        set_system_brightness(bpct);
+    }
+}
+
 fn main() {
     install_signal_handlers();
 
@@ -361,7 +391,7 @@ fn main() {
     ) {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("[Arwiland] {e}");
+            eprintln!("[Failand] {e}");
             std::process::exit(1);
         }
     };
@@ -369,7 +399,7 @@ fn main() {
     let mut fonts = match FontEngine::load() {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("[Arwiland] {e}");
+            eprintln!("[Failand] {e}");
             std::process::exit(1);
         }
     };
@@ -607,7 +637,7 @@ fn main() {
                     let fx = x as f32;
                     let fy = y as f32;
                     let dragging =
-                        ctx.vol_osd_dragging || ctx.bright_osd_dragging || ctx.media_seek_dragging;
+                        ctx.vol_osd_dragging || ctx.bright_osd_dragging || ctx.media_seek_dragging || ctx.horizon_drag != 0;
                     let inside = is_point_on_island(&ctx, fx, fy);
 
                     if inside {
@@ -647,7 +677,19 @@ fn main() {
                         ctx.hover_y = fy;
                     }
 
-                    if ctx.vol_osd_dragging && hitmap.vol_bar.w > 1.0 {
+                    if ctx.horizon_drag != 0 {
+                        let which = ctx.horizon_drag;
+                        let rect = hitmap
+                            .items
+                            .iter()
+                            .rev()
+                            .find(|(_, a)| *a == UiAction::HorizonBar(which))
+                            .map(|(r, _)| *r);
+                        if let Some(r) = rect {
+                            apply_horizon_bar(&mut ctx, which, &r, fx, now);
+                            needs_redraw = true;
+                        }
+                    } else if ctx.vol_osd_dragging && hitmap.vol_bar.w > 1.0 {
                         let frac = ((fx - hitmap.vol_bar.x) / hitmap.vol_bar.w).clamp(0.0, 1.0);
                         let pct = (frac * 100.0).round() as u32;
                         ctx.cur_volume_pct = pct;
@@ -744,6 +786,19 @@ fn main() {
                                 needs_redraw = true;
                             } else if let Some(act) = hitmap.hit_test(fx, fy) {
                                 match act {
+                                    UiAction::HorizonBar(which) => {
+                                        let rect = hitmap
+                                            .items
+                                            .iter()
+                                            .rev()
+                                            .find(|(_, a)| *a == UiAction::HorizonBar(which))
+                                            .map(|(r, _)| *r);
+                                        if let Some(r) = rect {
+                                            ctx.horizon_drag = which;
+                                            apply_horizon_bar(&mut ctx, which, &r, fx, now);
+                                            needs_redraw = true;
+                                        }
+                                    }
                                     UiAction::SelectTab(tab) => {
                                         ctx.set_active_tab(tab);
                                         if tab == ActiveTab::Notif {
@@ -851,14 +906,14 @@ fn main() {
                                         let en = is_english(&ctx.app_state.language);
                                         let all_samples = if en {
                                             [
-                                                ("WhatsApp", "user-available-symbolic", "Alex Rivera", "Hey! WhatsApp notifications show smoothly in Arwiland Living Notch.", 1u8, "chat"),
+                                                ("WhatsApp", "user-available-symbolic", "Alex Rivera", "Hey! WhatsApp notifications show smoothly in Failand Living Notch.", 1u8, "chat"),
                                                 ("Spotify", "audio-x-generic-symbolic", "Now Playing Next Track", "Live lyric sync & audio spectrum active in Dynamic Island.", 1u8, "media"),
                                                 ("System Security", "dialog-warning-symbolic", "Battery & Power Alert", "Sample high-priority (Urgent) notification in the Notch.", 2u8, "device"),
                                                 ("Prayer Times", "weather-clear-night-symbolic", "Prayer Time Approaching", "10 minutes until the next prayer time.", 1u8, "prayer"),
                                             ]
                                         } else {
                                             [
-                                                ("WhatsApp", "user-available-symbolic", "Budi Santoso", "Halo! Notifikasi WhatsApp tampil mulus di Living Notch Arwiland.", 1u8, "chat"),
+                                                ("WhatsApp", "user-available-symbolic", "Budi Santoso", "Halo! Notifikasi WhatsApp tampil mulus di Living Notch Failand.", 1u8, "chat"),
                                                 ("Spotify", "audio-x-generic-symbolic", "Lagu Berikutnya Diputar", "Sinkronisasi lirik & spektrum audio aktif di Dynamic Island.", 1u8, "media"),
                                                 ("Keamanan Sistem", "dialog-warning-symbolic", "Peringatan Baterai & Daya", "Contoh notifikasi prioritas penting (Urgent) di Notch.", 2u8, "device"),
                                                 ("Jadwal Sholat", "weather-clear-night-symbolic", "Waktu Sholat Segera Tiba", "10 menit menuju waktu sholat berikutnya.", 1u8, "prayer"),
@@ -997,9 +1052,9 @@ fn main() {
                                             #[cfg(not(target_os = "windows"))]
                                             let paths: Vec<PathBuf> = {
                                                 let title_text = if en {
-                                                    "Pick Files for Arwiland Shelf"
+                                                    "Pick Files for Failand Shelf"
                                                 } else {
-                                                    "Pilih File untuk Rak Arwiland"
+                                                    "Pilih File untuk Rak Failand"
                                                 };
                                                 let title_arg = format!("--title={}", title_text);
                                                 let out = Command::new("zenity")
@@ -1114,6 +1169,15 @@ fn main() {
                                     UiAction::SettingToggleHoverShadow => {
                                         ctx.app_state.hover_shadow_enabled =
                                             !ctx.app_state.hover_shadow_enabled;
+                                        ctx.app_state.save();
+                                    }
+                                    UiAction::SettingToggleSkyShader => {
+                                        ctx.app_state.sky_shader = !ctx.app_state.sky_shader;
+                                        ctx.app_state.save();
+                                    }
+                                    UiAction::SettingToggleHorizonGesture => {
+                                        ctx.app_state.horizon_gesture =
+                                            !ctx.app_state.horizon_gesture;
                                         ctx.app_state.save();
                                     }
                                     UiAction::SettingToggleIdleEyes => {
@@ -1348,6 +1412,10 @@ fn main() {
                     urgent_redraw = true;
                     let was_dragging =
                         ctx.vol_osd_dragging || ctx.bright_osd_dragging || ctx.media_seek_dragging;
+                    if ctx.horizon_drag != 0 {
+                        ctx.horizon_drag = 0;
+                        needs_redraw = true;
+                    }
                     if ctx.vol_osd_dragging {
                         ctx.vol_osd_dragging = false;
                         needs_redraw = true;
@@ -1506,6 +1574,25 @@ fn main() {
             if new_clock != ctx.clock_str {
                 ctx.clock_str = new_clock;
                 needs_redraw = true;
+            }
+
+            // Failand: refresh the daily-pulse streak + living sky palette once a minute
+            let day_key = now_dt.format("%Y-%m-%d").to_string();
+            if day_key != ctx.streak_last_check {
+                ctx.streak_last_check = day_key;
+                ctx.streak_days = ctx.app_state.refresh_daily_streak();
+                if ctx.expanded && ctx.active_tab == ActiveTab::Horizon {
+                    needs_redraw = true;
+                }
+            }
+            let hour_f = now_dt.hour() as f64 + now_dt.minute() as f64 / 60.0;
+            if (hour_f - ctx.sky_cache_secs).abs() >= 0.016 {
+                ctx.sky_cache_secs = hour_f;
+                let pal = crate::dawn::sky_palette_for_time(hour_f);
+                ctx.sky_hue = pal.mid;
+                if ctx.expanded {
+                    needs_redraw = true;
+                }
             }
 
             let en = is_english(&ctx.app_state.language);
@@ -2218,7 +2305,7 @@ fn main() {
         }
 
         // Elastic spring physics for 6 segmented tab pills (exact original omega/zeta!)
-        for i in 0..6 {
+        for i in 0..7 {
             let target = ctx.tab_spring_target[i];
             let pos = ctx.tab_spring_pos[i];
             let vel = ctx.tab_spring_vel[i];

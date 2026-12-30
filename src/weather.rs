@@ -385,7 +385,7 @@ fn fetch_open_meteo(city: &str, lat: f64, lon: f64) -> Option<WeatherSnapshot> {
             "-sL",
             "-H",
             concat!(
-                "User-Agent: Arwiland/",
+                "User-Agent: Failand/",
                 env!("CARGO_PKG_VERSION"),
                 " (Dynamic Island Weather)"
             ),

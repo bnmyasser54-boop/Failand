@@ -35,6 +35,7 @@ pub const EXPANDED_W: f64 = 620.0;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ActiveTab {
     Media,
+    Horizon,
     Notif,
     Focus,
     Todo,
@@ -47,11 +48,12 @@ impl ActiveTab {
     pub fn seg_index(self) -> Option<usize> {
         match self {
             ActiveTab::Media => Some(0),
-            ActiveTab::Notif => Some(1),
-            ActiveTab::Focus => Some(2),
-            ActiveTab::Todo => Some(3),
-            ActiveTab::Shelf => Some(4),
-            ActiveTab::Prayer => Some(5),
+            ActiveTab::Horizon => Some(1),
+            ActiveTab::Notif => Some(2),
+            ActiveTab::Focus => Some(3),
+            ActiveTab::Todo => Some(4),
+            ActiveTab::Shelf => Some(5),
+            ActiveTab::Prayer => Some(6),
             ActiveTab::Settings => None,
         }
     }
@@ -175,9 +177,9 @@ pub struct RuntimeContext {
     pub last_input_h: i32,
 
     // Elastic segmented tab spring physics (exact match to original)
-    pub tab_spring_pos: [f64; 6],
-    pub tab_spring_vel: [f64; 6],
-    pub tab_spring_target: [f64; 6],
+    pub tab_spring_pos: [f64; 7],
+    pub tab_spring_vel: [f64; 7],
+    pub tab_spring_target: [f64; 7],
 
     // Directional bounce-spring slide transition for expanded tab content
     pub page_slide_x: f64,
@@ -298,6 +300,18 @@ pub struct RuntimeContext {
 
     // Automatically shrink compact notch/island when a window on the primary monitor is maximized/fullscreen
     pub active_window_maximized: bool,
+
+    // ---- Failand: Horizon gesture engine ----
+    /// Which Horizon slider is being dragged: 0 = none, 1 = volume, 2 = brightness
+    pub horizon_drag: u8,
+    /// Smoothed gesture value (-1.0 = dark/quiet, +1.0 = bright/loud) for live feedback
+    pub horizon_disp_value: f64,
+    /// Sky shader phase cache (recomputed every few seconds)
+    pub sky_cache_secs: f64,
+    pub sky_hue: (u8, u8, u8),
+    /// Longest daily todo streak (cached)
+    pub streak_days: u32,
+    pub streak_last_check: String,
 }
 
 impl RuntimeContext {
@@ -341,9 +355,9 @@ impl RuntimeContext {
             dynamic_compact_w: cw,
             last_input_w: 0,
             last_input_h: 0,
-            tab_spring_pos: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            tab_spring_vel: [0.0; 6],
-            tab_spring_target: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            tab_spring_pos: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            tab_spring_vel: [0.0; 7],
+            tab_spring_target: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             page_slide_x: 0.0,
             page_slide_vel: 0.0,
             page_slide_fade: 1.0,
@@ -438,6 +452,12 @@ impl RuntimeContext {
             idle_inactivity_secs: 0.0,
             idle_eyes_blend: 0.0,
             active_window_maximized: false,
+            horizon_drag: 0,
+            horizon_disp_value: 0.0,
+            sky_cache_secs: -1.0,
+            sky_hue: (18, 92, 168),
+            streak_days: 0,
+            streak_last_check: String::new(),
         }
     }
 
@@ -509,12 +529,13 @@ impl RuntimeContext {
             let order = |t: ActiveTab| -> i32 {
                 match t {
                     ActiveTab::Media => 0,
-                    ActiveTab::Notif => 1,
-                    ActiveTab::Focus => 2,
-                    ActiveTab::Todo => 3,
-                    ActiveTab::Shelf => 4,
-                    ActiveTab::Prayer => 5,
-                    ActiveTab::Settings => 6,
+                    ActiveTab::Horizon => 1,
+                    ActiveTab::Notif => 2,
+                    ActiveTab::Focus => 3,
+                    ActiveTab::Todo => 4,
+                    ActiveTab::Shelf => 5,
+                    ActiveTab::Prayer => 6,
+                    ActiveTab::Settings => 7,
                 }
             };
             let dir = if order(tab) >= order(old_tab) { 1.0 } else { -1.0 };
@@ -524,7 +545,7 @@ impl RuntimeContext {
             self.page_slide_fade = 0.25;
         }
 
-        for i in 0..6 {
+        for i in 0..7 {
             if tab.seg_index() == Some(i) {
                 self.tab_spring_target[i] = 1.0;
                 self.tab_spring_vel[i] += 2.2;
@@ -546,6 +567,7 @@ impl RuntimeContext {
                     276.0
                 }
             }
+            ActiveTab::Horizon => 252.0,
             ActiveTab::Notif => {
                 let n = self.notif_history.len();
                 if n == 0 {

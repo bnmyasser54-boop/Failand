@@ -18,6 +18,35 @@ use crate::state::{
     display_media_title, display_notif_app_name, display_todo_text,
     is_english, prayer_display_name, resolve_accent_palette, M3Palette, UiTheme, ACCENT_PRESETS,
 };
+
+/// Failand compact idle "pulse" line: current sky phase, temperature when known,
+/// and the number of open tasks. Keeps the compact island alive and informative
+/// without any extra panel.
+pub(crate) fn compact_pulse_line(ctx: &RuntimeContext) -> String {
+    let en = is_english(&ctx.app_state.language);
+    let hour = crate::sky::local_hour_f64();
+    let phase = crate::dawn::sky_phase_label(hour, en);
+    let pending = ctx.app_state.todos.iter().filter(|t| !t.completed).count();
+    let mut parts: Vec<String> = vec![phase.to_string()];
+    if ctx.weather.fetched_ok {
+        parts.push(format!("{:.0}°", ctx.weather.temp_c));
+    }
+    if pending > 0 {
+        parts.push(if en {
+            format!("{} open", pending)
+        } else {
+            format!("{} tugas", pending)
+        });
+    } else if ctx.streak_days > 0 {
+        parts.push(format!("{}d", ctx.streak_days));
+    }
+    // If prayer is enabled and the sky phrase would crowd, fall back to the
+    // next prayer summary (retaining original behaviour for prayer-first users).
+    if ctx.app_state.prayer_enabled && parts.len() == 1 {
+        return ctx.next_prayer_summary.clone();
+    }
+    parts.join("  •  ")
+}
 use crate::weather::WeatherCondition;
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -46,6 +75,8 @@ impl HitRect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiAction {
     SelectTab(ActiveTab),
+    /// Failand: drag a horizon gesture bar (1 = volume, 2 = brightness)
+    HorizonBar(u8),
     ToggleStartup,
     ToggleSettings,
     TogglePin,
@@ -82,12 +113,16 @@ pub enum UiAction {
     PrayerCycleCity,
     PrayerSearchSubmit,
     SettingCycleIslandStyle,
+    #[allow(dead_code)]
     SettingTogglePosition,
+    #[allow(dead_code)]
     SettingCycleAnimPreset,
     SettingToggleHoverExpand,
     SettingToggleHoverShadow,
     SettingToggleIdleEyes,
     SettingToggleShrinkOnMaximize,
+    SettingToggleSkyShader,
+    SettingToggleHorizonGesture,
     SettingCycleLyricProvider(i32),
     SettingCycleLyricStyle,
     SettingCompactWidth(i32),
@@ -2642,25 +2677,26 @@ pub(crate) fn draw_music_note_icon(pixmap: &mut Pixmap, cx: f32, cy: f32, scale:
 pub(crate) fn draw_tab_icon(pixmap: &mut Pixmap, idx: usize, cx: f32, cy: f32, rgba: (u8, u8, u8, u8)) {
     match idx {
         0 => draw_music_note_icon(pixmap, cx, cy, 1.0, rgba),
-        1 => {
+        1 => draw_horizon_icon(pixmap, cx, cy, rgba),
+        2 => {
             fill_circle(pixmap, cx, cy - 1.4, 3.6, rgba);
             fill_round_rect(pixmap, cx - 4.8, cy + 1.1, 9.6, 2.2, 1.1, rgba);
             fill_circle(pixmap, cx, cy + 4.4, 1.4, rgba);
         }
-        2 => {
+        3 => {
             stroke_circle(pixmap, cx, cy + 0.5, 4.7, 1.45, rgba);
             draw_line(pixmap, cx, cy + 0.5, cx, cy - 2.2, 1.4, rgba);
             draw_line(pixmap, cx, cy + 0.5, cx + 2.3, cy + 1.5, 1.4, rgba);
             draw_line(pixmap, cx - 2.0, cy - 5.5, cx + 2.0, cy - 5.5, 1.4, rgba);
         }
-        3 => {
+        4 => {
             draw_line(pixmap, cx - 4.6, cy - 2.5, cx - 3.2, cy - 1.1, 1.45, rgba);
             draw_line(pixmap, cx - 3.2, cy - 1.1, cx - 1.2, cy - 3.6, 1.45, rgba);
             draw_line(pixmap, cx + 0.8, cy - 2.4, cx + 4.9, cy - 2.4, 1.45, rgba);
             draw_line(pixmap, cx - 4.2, cy + 2.4, cx - 1.6, cy + 2.4, 1.45, rgba);
             draw_line(pixmap, cx + 0.8, cy + 2.4, cx + 4.9, cy + 2.4, 1.45, rgba);
         }
-        4 => {
+        5 => {
             fill_round_rect(pixmap, cx - 5.2, cy - 3.9, 4.4, 2.3, 1.0, rgba);
             fill_round_rect(pixmap, cx - 5.2, cy - 2.3, 10.4, 6.6, 1.8, rgba);
         }
@@ -2676,6 +2712,24 @@ pub(crate) fn draw_tab_icon(pixmap: &mut Pixmap, idx: usize, cx: f32, cy: f32, r
             }
         }
     }
+}
+
+/// Failand Horizon glyph: a half-sun rising over a horizon line (used for the
+/// Horizon tab and reusable as a decorative mark elsewhere).
+pub(crate) fn draw_horizon_icon(pixmap: &mut Pixmap, cx: f32, cy: f32, rgba: (u8, u8, u8, u8)) {
+    // Half sun arc above the horizon
+    let mut pb = PathBuilder::new();
+    pb.move_to(cx - 4.6, cy + 1.4);
+    pb.cubic_to(cx - 4.4, cy - 3.4, cx + 4.4, cy - 3.4, cx + 4.6, cy + 1.4);
+    pb.close();
+    if let Some(p) = pb.finish() {
+        let paint = paint_rgba(rgba.0, rgba.1, rgba.2, rgba.3);
+        pixmap.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+    }
+    // Horizon line
+    fill_round_rect(pixmap, cx - 5.6, cy + 2.2, 11.2, 1.5, 0.75, rgba);
+    // Reflection tick
+    fill_round_rect(pixmap, cx - 2.6, cy + 4.4, 5.2, 1.2, 0.6, rgba);
 }
 
 pub(crate) fn draw_header_action_icon(pixmap: &mut Pixmap, kind: u8, cx: f32, cy: f32, rgba: (u8, u8, u8, u8)) {
@@ -2824,7 +2878,9 @@ pub(crate) fn draw_notif_category_icon(
             pixmap.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
         }
     } else {
-        draw_tab_icon(pixmap, 1, cx, cy, col);
+        fill_circle(pixmap, cx, cy - 1.4, 3.6, col);
+        fill_round_rect(pixmap, cx - 4.8, cy + 1.1, 9.6, 2.2, 1.1, col);
+        fill_circle(pixmap, cx, cy + 4.4, 1.4, col);
     }
 }
 
@@ -2939,6 +2995,41 @@ pub fn render_island(
         && !has_bright_osd
         && ctx.active_notif_toast.is_some()
         && ctx.notif_toast_remaining > 0.0;
+
+    // Failand: living horizon strip behind the compact bar (sky shader + tiny pulse)
+    let compact_sky_op = if !ctx.expanded && h <= COMPACT_H as f32 + 1.0 && ctx.app_state.sky_shader {
+        1.0
+    } else {
+        0.0
+    };
+    if compact_sky_op > 0.01 {
+        if let Some(mask) = crate::sky::build_island_mask(
+            pixmap.width(),
+            pixmap.height(),
+            x0,
+            y0,
+            w,
+            h,
+            style,
+            ear_r,
+            shape_r,
+            is_bottom,
+        ) {
+            let hour = crate::sky::local_hour_f64();
+            let pal = crate::dawn::sky_palette_for_time(hour);
+            crate::sky::paint_compact_sky(
+                pixmap,
+                &mask,
+                x0,
+                y0,
+                w,
+                h,
+                &pal,
+                ctx.wave_phase as f32,
+                compact_sky_op,
+            );
+        }
+    }
 
     if has_vol_osd {
         draw_volume_osd(pixmap, fonts, ctx, hitmap, inner_left, inner_right, y0, h);
@@ -3257,6 +3348,19 @@ fn draw_compact_top_bar(
             fill_round_rect(pixmap, bx, by, bar_w, bh, 1.3, alpha_scale(col, op));
         }
         left_cursor += 3.0 * (bar_w + gap) + 6.5;
+    } else if ctx.app_state.sky_shader {
+        // Failand: a tiny living sun/moon glyph marks the current sky phase
+        let hour_f = crate::sky::local_hour_f64();
+        let pal = crate::dawn::sky_palette_for_time(hour_f);
+        crate::sky::draw_sky_glyph(
+            pixmap,
+            left_cursor + 6.0,
+            center_y,
+            13.0,
+            &pal,
+            op,
+        );
+        left_cursor += 16.0;
     } else {
         let dot_col = if ctx.pomo_running {
             if ctx.pomo_break_mode {
@@ -3485,7 +3589,7 @@ fn draw_compact_top_bar(
                 ctx.cached_media.artist
             )
         } else {
-            ctx.next_prayer_summary.clone()
+            compact_pulse_line(ctx)
         };
         let truncated = fonts.truncate_to_width(&info, 12.6, false, lyric_avail_w);
         let iw = fonts.measure_width(&truncated, 12.6, false);
@@ -3885,6 +3989,7 @@ fn draw_expanded_header(
     let en = is_english(&ctx.app_state.language);
     let tab_defs = [
         (ActiveTab::Media, "Media"),
+        (ActiveTab::Horizon, "Horizon"),
         (ActiveTab::Notif, "Notif"),
         (ActiveTab::Focus, if en { "Focus" } else { "Fokus" }),
         (ActiveTab::Todo, "Todo"),
@@ -3892,9 +3997,9 @@ fn draw_expanded_header(
         (ActiveTab::Prayer, if en { "Prayer" } else { "Sholat" }),
     ];
 
-    let visible_tab_count = if ctx.app_state.prayer_enabled { 6 } else { 5 };
-    let mut tab_widths = [0.0f32; 6];
-    let mut tab_labels: [String; 6] = Default::default();
+    let visible_tab_count = if ctx.app_state.prayer_enabled { 7 } else { 6 };
+    let mut tab_widths = [0.0f32; 7];
+    let mut tab_labels: [String; 7] = Default::default();
     let mut nav_total_w = 4.0f32;
     for (i, (tid, lbl)) in tab_defs.iter().take(visible_tab_count).enumerate() {
         let txt = if *tid == ActiveTab::Notif && ctx.unread_notif_count > 0 {
@@ -4160,6 +4265,7 @@ fn draw_expanded_pages(
 
     match ctx.active_tab {
         ActiveTab::Media => draw_page_media(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
+        ActiveTab::Horizon => crate::horizon::draw_page_horizon(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
         ActiveTab::Notif => draw_page_notif(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
         ActiveTab::Focus => draw_page_focus(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
         ActiveTab::Todo => draw_page_todo(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
@@ -6777,15 +6883,15 @@ fn draw_page_shelf(
 
     fill_m3_surface_rect(pixmap, px, py, pw, 35.0, 15.0, m3.surface_high, gt.surface_high_a, op, gt.card_bg);
     let en = is_english(&ctx.app_state.language);
-    draw_tab_icon(pixmap, 4, px + 17.0, py + 17.5, alpha_scale(rgba_u8(m3.primary, 250), op));
+    draw_tab_icon(pixmap, 5, px + 17.0, py + 17.5, alpha_scale(rgba_u8(m3.primary, 250), op));
     fonts.draw_text_centered_y(
         pixmap,
         px + 32.0,
         py + 17.5,
         if en {
-            "Save quick file shortcuts to Arwiland Shelf"
+            "Save quick file shortcuts to Failand Shelf"
         } else {
-            "Simpan pintasan file cepat ke Rak Arwiland"
+            "Simpan pintasan file cepat ke Rak Failand"
         },
         12.0,
         false,
@@ -7102,7 +7208,7 @@ fn draw_page_settings(
         pixmap,
         px,
         py + 7.0,
-        if en { "ARWILAND SETTINGS" } else { "PENGATURAN ARWILAND" },
+        if en { "FAILLAND SETTINGS" } else { "PENGATURAN FAILLAND" },
         10.6,
         true,
         alpha_scale(rgba_u8(m3.primary, 255), op),
@@ -7308,13 +7414,6 @@ fn draw_page_settings(
     let col_gap = 10.0;
     let col_w = (pw - col_gap) * 0.5;
     let st = &ctx.app_state;
-    let pos_lbl = if st.island_position == "bottom" {
-        if en { "BOTTOM".to_string() } else { "BAWAH".to_string() }
-    } else if en {
-        "TOP".to_string()
-    } else {
-        "ATAS".to_string()
-    };
 
     // Material 3 Expressive Grouped List Rows (`14px` outer / `5px` inner, `2.5px` gap)
     let row_h = 29.0;
@@ -7324,7 +7423,7 @@ fn draw_page_settings(
     let btn_y_off = (row_h - btn_h) * 0.5;
     let list_top = acc_y + acc_h + 7.0;
 
-    let left_pill_rows: [(&str, String, UiAction); 4] = [
+    let left_pill_rows: [(&str, String, UiAction); 2] = [
         (
             if en { "Language" } else { "Bahasa" },
             if en { "ENGLISH".into() } else { "INDONESIA".into() },
@@ -7335,21 +7434,11 @@ fn draw_page_settings(
             st.island_style.to_uppercase(),
             UiAction::SettingCycleIslandStyle,
         ),
-        (
-            if en { "Position" } else { "Posisi" },
-            pos_lbl,
-            UiAction::SettingTogglePosition,
-        ),
-        (
-            if en { "Animation" } else { "Animasi" },
-            st.anim_preset.to_uppercase(),
-            UiAction::SettingCycleAnimPreset,
-        ),
     ];
 
     let mut ry = list_top;
     for (idx, (label, val, act)) in left_pill_rows.iter().enumerate() {
-        let corners = grouped_corners(idx, 6, 14.0, 5.0);
+        let corners = grouped_corners(idx, 8, 14.0, 5.0);
         fill_m3_surface_corners(pixmap, px, ry, col_w, row_h, corners, m3.surface, gt.surface_a, op, gt.card_bg);
         fonts.draw_text_centered_y(
             pixmap,
@@ -7370,8 +7459,10 @@ fn draw_page_settings(
         ry += row_stride;
     }
 
-    // Left bottom 2 rows: Authentic Material 3 Toggle Switches (`Hover Expand` & `Notifications`)
+    // Left bottom rows: Material 3 Toggle Switches (Failand experience layer)
     let left_switches = [
+        ("Horizon Sky", st.sky_shader, UiAction::SettingToggleSkyShader),
+        ("Horizon Sense", st.horizon_gesture, UiAction::SettingToggleHorizonGesture),
         ("Hover Expand", st.hover_expand, UiAction::SettingToggleHoverExpand),
         (
             if en { "Notifications" } else { "Notifikasi" },
@@ -7381,7 +7472,7 @@ fn draw_page_settings(
     ];
     for (s_i, (label, is_on, act)) in left_switches.iter().enumerate() {
         let idx = 4 + s_i;
-        let corners = grouped_corners(idx, 6, 14.0, 5.0);
+        let corners = grouped_corners(idx, 8, 14.0, 5.0);
         let row_r = HitRect::new(px, ry, col_w, row_h);
         let hov = row_r.contains(ctx.hover_x, ctx.hover_y);
         let (bg, bg_a) = if hov {
@@ -7751,7 +7842,7 @@ mod tests {
         let mut fonts = FontEngine::load().expect("FontEngine::load failed");
         let mut pixmap = Pixmap::new(CANVAS_WIDTH as u32, CANVAS_HEIGHT as u32).unwrap();
         let mut hitmap = UiHitMap::default();
-        let dump_dir = std::env::var("ARWILAND_DUMP_DIR").ok();
+        let dump_dir = std::env::var("FAILLAND_DUMP_DIR").ok();
 
         let moods = [
             ("neutral", EyeMood::Neutral, 0.0f32, 0.0f32),
@@ -7940,6 +8031,75 @@ mod tests {
     }
 
     #[test]
+    fn failand_horizon_tab_renders_hero_sky_and_gesture_bars() {
+        let mut fonts = FontEngine::load().expect("FontEngine::load failed");
+        let mut pixmap = Pixmap::new(CANVAS_WIDTH as u32, CANVAS_HEIGHT as u32).unwrap();
+        let mut hitmap = UiHitMap::default();
+        let dump_dir = std::env::var("FAILLAND_DUMP_DIR").ok();
+        for theme in [UiTheme::Classic, UiTheme::Material3, UiTheme::Material3Glass] {
+            let mut ctx = make_ctx(theme);
+            ctx.expanded = true;
+            ctx.active_tab = ActiveTab::Horizon;
+            ctx.cur_w = EXPANDED_W;
+            ctx.cur_h = ctx.compute_tab_expanded_h();
+            ctx.expanded_target_h = ctx.cur_h;
+            ctx.streak_days = 6;
+            let _h = render_island(&mut pixmap, &mut fonts, &ctx, &mut hitmap);
+            assert!(
+                hitmap.items.iter().any(|(_, a)| *a == UiAction::HorizonBar(1)),
+                "{theme:?} missing Horizon volume drag bar"
+            );
+            assert!(
+                hitmap.items.iter().any(|(_, a)| *a == UiAction::HorizonBar(2)),
+                "{theme:?} missing Horizon brightness drag bar"
+            );
+            assert!(
+                hitmap
+                    .items
+                    .iter()
+                    .any(|(_, a)| *a == UiAction::SelectTab(ActiveTab::Horizon)),
+                "{theme:?} missing Horizon tab pill"
+            );
+            if let Some(ref d) = dump_dir {
+                let _ = std::fs::create_dir_all(d);
+                let cw = 700u32;
+                let ch = 300.min(pixmap.height());
+                let x0 = (pixmap.width() - cw) / 2;
+                let mut img = image::RgbaImage::new(cw, ch);
+                let src = pixmap.data();
+                for y in 0..ch {
+                    for x in 0..cw {
+                        let idx = ((y * pixmap.width() + x0 + x) * 4) as usize;
+                        let sa = src[idx + 3] as f32 / 255.0;
+                        let inv = 1.0 - sa;
+                        let fx = x as f32 / cw as f32;
+                        let fy = y as f32 / ch as f32;
+                        let br = 22.0 + fx * 70.0 + fy * 30.0;
+                        let bg = 24.0 + (1.0 - fx) * 44.0 + fy * 22.0;
+                        let bb = 60.0 + (1.0 - fy) * 60.0;
+                        img.put_pixel(
+                            x,
+                            y,
+                            image::Rgba([
+                                (src[idx] as f32 + br * inv).clamp(0.0, 255.0) as u8,
+                                (src[idx + 1] as f32 + bg * inv).clamp(0.0, 255.0) as u8,
+                                (src[idx + 2] as f32 + bb * inv).clamp(0.0, 255.0) as u8,
+                                255,
+                            ]),
+                        );
+                    }
+                }
+                let name = match theme {
+                    UiTheme::Classic => "failand_horizon_classic.png",
+                    UiTheme::Material3 => "failand_horizon_m3.png",
+                    UiTheme::Material3Glass => "failand_horizon_glass.png",
+                };
+                let _ = img.save(std::path::Path::new(d).join(name));
+            }
+        }
+    }
+
+    #[test]
     fn m3_dynamic_media_weather_and_telemetry_renders_cleanly() {
         use crate::runtime::EXPANDED_W;
         use crate::weather::WeatherSnapshot;
@@ -7947,7 +8107,7 @@ mod tests {
         let mut fonts = FontEngine::load().expect("FontEngine::load failed");
         let mut pixmap = Pixmap::new(CANVAS_WIDTH as u32, CANVAS_HEIGHT as u32).unwrap();
         let mut hitmap = UiHitMap::default();
-        let dump_dir = std::env::var("ARWILAND_MEDIA_PREVIEW_DIR").ok();
+        let dump_dir = std::env::var("FAILLAND_MEDIA_PREVIEW_DIR").ok();
         if let Some(ref d) = dump_dir {
             let _ = std::fs::create_dir_all(d);
         }

@@ -5,7 +5,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const DBUS_IFACE = `
 <node>
-  <interface name="org.arwiland.WindowWatcher">
+  <interface name="org.failand.WindowWatcher">
     <method name="IsMaximized">
       <arg type="b" direction="out" name="maximized"/>
     </method>
@@ -69,19 +69,19 @@ function isWindowMaximized(win) {
     return false;
 }
 
-function isArwilandWindow(win) {
+function isFailandWindow(win) {
     const cls = (win?.get_wm_class?.() || '').toLowerCase();
     const inst = (win?.get_wm_class_instance?.() || '').toLowerCase();
-    return cls === 'arwiland' || inst === 'arwiland';
+    return cls === 'failand' || inst === 'failand';
 }
 
-export default class ArwilandWindowWatcherExtension extends Extension {
+export default class FailandWindowWatcherExtension extends Extension {
     enable() {
         this._dbusImpl = Gio.DBusExportedObject.wrapJSObject(DBUS_IFACE, this);
-        this._dbusImpl.export(Gio.DBus.session, '/org/arwiland/WindowWatcher');
+        this._dbusImpl.export(Gio.DBus.session, '/org/failand/WindowWatcher');
         this._busNameId = Gio.bus_own_name(
             Gio.BusType.SESSION,
-            'org.arwiland.WindowWatcher',
+            'org.failand.WindowWatcher',
             Gio.BusNameOwnerFlags.REPLACE,
             null,
             null,
@@ -106,12 +106,12 @@ export default class ArwilandWindowWatcherExtension extends Extension {
                 return false;
 
             let win = global.display.get_focus_window();
-            if (win && (isArwilandWindow(win) || win.is_override_redirect())) {
+            if (win && (isFailandWindow(win) || win.is_override_redirect())) {
                 const ws = global.workspace_manager.get_active_workspace();
                 const wins = global.display.sort_windows_by_stacking(ws.list_windows());
                 for (let i = wins.length - 1; i >= 0; i--) {
                     const candidate = wins[i];
-                    if (!candidate || isArwilandWindow(candidate) || !isNormalPrimaryWindow(candidate))
+                    if (!candidate || isFailandWindow(candidate) || !isNormalPrimaryWindow(candidate))
                         continue;
                     return isWindowMaximized(candidate);
                 }

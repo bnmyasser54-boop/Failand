@@ -216,10 +216,10 @@ struct YtJson3Seg {
     t_offset_ms: Option<f64>,
 }
 
-const ARWILAND_UA: &str = concat!(
-    "Arwiland/",
+const FAILLAND_UA: &str = concat!(
+    "Failand/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Arwiyah/Arwiland)"
+    " (+https://github.com/Arwiyah/Failand)"
 );
 const YTM_WEB_VERSION: &str = "1.20250101.01.00";
 const YTM_ANDROID_VERSION: &str = "9.50.51";
@@ -2324,7 +2324,7 @@ fn try_fetch_unison(q: &TrackQuery) -> Option<TrackLyricsState> {
         "7".into(),
         "-fsG".into(),
         "-A".into(),
-        ARWILAND_UA.into(),
+        FAILLAND_UA.into(),
         "https://unison.betterlyrics.org/lyrics".into(),
         "--data-urlencode".into(),
         format!("song={}", song),
@@ -2385,7 +2385,7 @@ fn query_lrclib_items(title: &str, artist: &str, album: Option<&str>) -> Option<
         "7".into(),
         "-fsG".into(),
         "-A".into(),
-        ARWILAND_UA.into(),
+        FAILLAND_UA.into(),
         "https://lrclib.net/api/search".into(),
     ];
     if !artist.trim().is_empty() {
@@ -3024,7 +3024,7 @@ fn fetch_boidu_ttml(q: &TrackQuery) -> Option<Vec<LyricLine>> {
         "7".into(),
         "-fsG".into(),
         "-A".into(),
-        ARWILAND_UA.into(),
+        FAILLAND_UA.into(),
         "https://lyrics-api.boidu.dev/getLyrics".into(),
         "--data-urlencode".into(),
         format!("s={}", song),

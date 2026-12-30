@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Failand
+GenericName=Dynamic Island & Living Horizon
+Comment=Dynamic Island, Living Notch, Dawn/Dusk Sky, Horizon Volume & Brightness Gestures, Live Lyrics, Prayer Times & Notification Center for Linux
+Exec=env MALLOC_ARENA_MAX=2 failand
+Icon=failand
+Terminal=false
+Categories=Utility;GTK;DesktopSettings;
+Keywords=notch;island;dynamic;horizon;sky;lyrics;notifications;volume;brightness;
+StartupNotify=false
+StartupWMClass=failand

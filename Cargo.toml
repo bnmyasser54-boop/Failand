@@ -1,9 +1,9 @@
 [package]
-name = "arwiland"
-version = "0.0.6"
+name = "failand"
+version = "1.0.0"
 edition = "2021"
-description = "Arwiland - Ultra-Lightweight Universal Dynamic Island & Living Notch"
-authors = ["Siti Arwiyah, S.Kom"]
+description = "Failand - Ultra-Lightweight Universal Dynamic Island & Living Notch with a Living Horizon Sky"
+authors = ["Failand"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }

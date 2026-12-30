@@ -1477,6 +1477,7 @@ fn draw_expanded_header(
     let acc = resolve_atoll_accent(ctx);
     let tab_defs = [
         (ActiveTab::Media, if en { "Home" } else { "Beranda" }),
+        (ActiveTab::Horizon, "Horizon"),
         (ActiveTab::Notif, "Notif"),
         (ActiveTab::Focus, if en { "Timer" } else { "Fokus" }),
         (ActiveTab::Todo, "Todo"),
@@ -1484,9 +1485,9 @@ fn draw_expanded_header(
         (ActiveTab::Prayer, if en { "Prayer" } else { "Sholat" }),
     ];
 
-    let visible_tab_count = if ctx.app_state.prayer_enabled { 6 } else { 5 };
-    let mut tab_widths = [0.0f32; 6];
-    let mut tab_labels: [String; 6] = Default::default();
+    let visible_tab_count = if ctx.app_state.prayer_enabled { 7 } else { 6 };
+    let mut tab_widths = [0.0f32; 7];
+    let mut tab_labels = [String::new(), String::new(), String::new(), String::new(), String::new(), String::new(), String::new()];
     let mut nav_total_w = 4.0f32;
     for (i, (tid, lbl)) in tab_defs.iter().take(visible_tab_count).enumerate() {
         let txt = if *tid == ActiveTab::Notif && ctx.unread_notif_count > 0 {
@@ -1674,6 +1675,7 @@ fn draw_expanded_pages(
 
     match ctx.active_tab {
         ActiveTab::Media => draw_page_media(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
+        ActiveTab::Horizon => crate::horizon::draw_page_horizon(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
         ActiveTab::Notif => draw_page_notif(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
         ActiveTab::Focus => draw_page_focus(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
         ActiveTab::Todo => draw_page_todo(pixmap, fonts, ctx, hitmap, page_x, page_y, w, page_h, page_op),
@@ -2933,7 +2935,7 @@ fn draw_page_shelf(
     // Borderless shelf header bar
     fill_round_rect(pixmap, px, py, pw, 36.0, 12.0, alpha_scale(ATOLL_SURFACE, op));
 
-    draw_tab_icon(pixmap, 4, px + 18.0, py + 18.0, alpha_scale((acc.0, acc.1, acc.2, 245), op));
+    draw_tab_icon(pixmap, 5, px + 18.0, py + 18.0, alpha_scale((acc.0, acc.1, acc.2, 245), op));
     fonts.draw_text_centered_y(
         pixmap,
         px + 33.0,
@@ -3002,7 +3004,7 @@ fn draw_page_shelf(
 
         let sz_str = &f.size_label;
         let sz_w = fonts.measure_width(sz_str, 10.6, false);
-        draw_tab_icon(pixmap, 4, px + 15.0, cy + row_h * 0.5, alpha_scale((acc.0, acc.1, acc.2, 220), op));
+        draw_tab_icon(pixmap, 5, px + 15.0, cy + row_h * 0.5, alpha_scale((acc.0, acc.1, acc.2, 220), op));
         fonts.draw_text_centered_y(
             pixmap,
             px + 28.0,
@@ -3193,7 +3195,7 @@ fn draw_page_settings(
         pixmap,
         px + 2.0,
         py + 7.0,
-        if en { "ARWILAND SETTINGS" } else { "PENGATURAN ARWILAND" },
+        if en { "FAILLAND SETTINGS" } else { "PENGATURAN FAILLAND" },
         10.4,
         true,
         alpha_scale((acc.0, acc.1, acc.2, 248), op),
@@ -3331,13 +3333,6 @@ fn draw_page_settings(
     let col_gap = 10.0;
     let col_w = (pw - col_gap) * 0.5;
     let st = &ctx.app_state;
-    let pos_lbl = if st.island_position == "bottom" {
-        if en { "BOTTOM".to_string() } else { "BAWAH".to_string() }
-    } else if en {
-        "TOP".to_string()
-    } else {
-        "ATAS".to_string()
-    };
 
     let row_h = 29.0;
     let row_stride = 33.0;
@@ -3345,11 +3340,9 @@ fn draw_page_settings(
     let btn_y_off = (row_h - btn_h) * 0.5;
 
     let mut ry = acc_y + acc_h + 7.0;
-    let left_pill_rows: [(&str, String, UiAction); 4] = [
+    let left_pill_rows: [(&str, String, UiAction); 2] = [
         (if en { "Language" } else { "Bahasa" }, if en { "ENGLISH".into() } else { "INDONESIA".into() }, UiAction::SettingToggleLanguage),
         (if en { "Island Style" } else { "Gaya Island" }, st.island_style.to_uppercase(), UiAction::SettingCycleIslandStyle),
-        (if en { "Position" } else { "Posisi" }, pos_lbl, UiAction::SettingTogglePosition),
-        (if en { "Animation" } else { "Animasi" }, st.anim_preset.to_uppercase(), UiAction::SettingCycleAnimPreset),
     ];
     for (label, val, act) in left_pill_rows {
         draw_atoll_card(pixmap, px, ry, col_w, row_h, 10.0, ATOLL_SURFACE, ATOLL_BORDER, op);
@@ -3359,8 +3352,10 @@ fn draw_page_settings(
         ry += row_stride;
     }
 
-    // macOS Toggle Switches for Hover Expand & Notifications
+    // macOS Toggle Switches for the Failand experience layer
     let left_switches = [
+        ("Horizon Sky", st.sky_shader, UiAction::SettingToggleSkyShader),
+        ("Horizon Sense", st.horizon_gesture, UiAction::SettingToggleHorizonGesture),
         ("Hover Expand", st.hover_expand, UiAction::SettingToggleHoverExpand),
         (if en { "Notifications" } else { "Notifikasi" }, st.notif_enabled, UiAction::SettingToggleNotif),
     ];
@@ -3615,7 +3610,7 @@ mod tests {
         let mut fonts = FontEngine::load().expect("FontEngine::load failed");
         let mut pixmap = Pixmap::new(CANVAS_WIDTH as u32, CANVAS_HEIGHT as u32).unwrap();
         let mut hitmap = UiHitMap::default();
-        let dump_dir = std::env::var("ARWILAND_DUMP_DIR").ok();
+        let dump_dir = std::env::var("FAILLAND_DUMP_DIR").ok();
 
         // 1. Compact playing state
         let mut ctx = make_atoll_ctx();
@@ -3727,7 +3722,7 @@ mod tests {
             ctx.set_active_tab(tab);
             ctx.page_slide_x = 0.0;
             ctx.page_slide_fade = 1.0;
-            ctx.tab_spring_pos = [0.0; 6];
+            ctx.tab_spring_pos = [0.0; 7];
             if let Some(idx) = tab.seg_index() {
                 ctx.tab_spring_pos[idx] = 1.0;
             }
@@ -3766,7 +3761,7 @@ mod tests {
                 ctx.set_active_tab(tab);
                 ctx.page_slide_x = 0.0;
                 ctx.page_slide_fade = 1.0;
-                ctx.tab_spring_pos = [0.0; 6];
+                ctx.tab_spring_pos = [0.0; 7];
                 if let Some(idx) = tab.seg_index() {
                     ctx.tab_spring_pos[idx] = 1.0;
                 }

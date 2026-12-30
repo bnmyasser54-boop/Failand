@@ -53,7 +53,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 
-const WM_ARWILAND_RESYNC: u32 = WM_APP + 1;
+const WM_FAILLAND_RESYNC: u32 = WM_APP + 1;
 const WTS_CONSOLE_CONNECT: u32 = 0x1;
 const WTS_REMOTE_CONNECT: u32 = 0x3;
 const WTS_SESSION_UNLOCK: u32 = 0x8;
@@ -75,11 +75,11 @@ impl Drop for SingleInstanceGuard {
     }
 }
 
-/// Ensures only one `arwiland.exe` runs per user session. If an instance is already running,
-/// posts `WM_ARWILAND_RESYNC` to wake/raise/repaint its overlay and returns `None`.
+/// Ensures only one `failand.exe` runs per user session. If an instance is already running,
+/// posts `WM_FAILLAND_RESYNC` to wake/raise/repaint its overlay and returns `None`.
 pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
     unsafe {
-        let Ok(handle) = CreateMutexW(None, false, w!("Local\\ArwilandOverlaySingleInstance"))
+        let Ok(handle) = CreateMutexW(None, false, w!("Local\\FailandOverlaySingleInstance"))
         else {
             return Some(SingleInstanceGuard {
                 handle: HANDLE::default(),
@@ -87,9 +87,9 @@ pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
         };
         if GetLastError() == ERROR_ALREADY_EXISTS {
             for attempt in 0..2 {
-                if let Ok(existing) = FindWindowW(w!("ArwilandOverlayClass"), PCWSTR::null()) {
+                if let Ok(existing) = FindWindowW(w!("FailandOverlayClass"), PCWSTR::null()) {
                     if !existing.is_invalid() {
-                        let _ = PostMessageW(existing, WM_ARWILAND_RESYNC, WPARAM(0), LPARAM(0));
+                        let _ = PostMessageW(existing, WM_FAILLAND_RESYNC, WPARAM(0), LPARAM(0));
                         let _ = CloseHandle(handle);
                         return None;
                     }
@@ -207,7 +207,7 @@ unsafe extern "system" fn wndproc(
             return LRESULT(0);
         }
         match msg {
-            WM_ARWILAND_RESYNC | WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => {
+            WM_FAILLAND_RESYNC | WM_DISPLAYCHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => {
                 st.events.borrow_mut().push(WindowEvent::MonitorChanged);
             }
             WM_WTSSESSION_CHANGE => {
@@ -321,7 +321,7 @@ impl Win32OverlayWindow {
 
             let hinstance = GetModuleHandleW(None)
                 .map_err(|e| format!("GetModuleHandleW failed: {e}"))?;
-            let class_name = w!("ArwilandOverlayClass");
+            let class_name = w!("FailandOverlayClass");
 
             let hicon = LoadIconW(hinstance, PCWSTR(1 as *const u16)).unwrap_or_default();
             let wc = WNDCLASSW {
@@ -351,7 +351,7 @@ impl Win32OverlayWindow {
             let hwnd = CreateWindowExW(
                 ex_style,
                 class_name,
-                w!("Arwiland"),
+                w!("Failand"),
                 style,
                 win_x,
                 win_y,
@@ -870,9 +870,9 @@ pub fn pick_files_dialog(en: bool) -> Vec<PathBuf> {
     .encode_utf16()
     .collect();
     let title: Vec<u16> = if en {
-        "Pick Files for Arwiland Shelf\0"
+        "Pick Files for Failand Shelf\0"
     } else {
-        "Pilih File untuk Rak Arwiland\0"
+        "Pilih File untuk Rak Failand\0"
     }
     .encode_utf16()
     .collect();
